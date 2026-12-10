@@ -64,6 +64,83 @@ function ageOverlapsBand(typeAge, bandKey) {
 // JavaScript API" geactiveerd). Zonder sleutel valt de app automatisch
 // terug op de zelfgetekende kaart.
 const GOOGLE_MAPS_API_KEY = "";
+// ---- Google-login configuratie ----------------------------------------
+// Maak in console.cloud.google.com een OAuth 2.0 Client ID (type "Web
+// application") aan en zet bij "Authorized JavaScript origins" het adres
+// waarop de app draait. Zet de Client ID in .env als VITE_GOOGLE_CLIENT_ID.
+// Zonder Client ID is de Google-knop uitgeschakeld.
+const GOOGLE_CLIENT_ID = (import.meta.env && import.meta.env.VITE_GOOGLE_CLIENT_ID) || "";
+
+// Alleen voor de prototype: decodeert het ID-token in de browser, zonder
+// handtekening te controleren. Een echte backend moet het token verifiëren.
+function decodeJwt(token) {
+  try {
+    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const json = decodeURIComponent(
+      atob(payload).split("").map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2)).join("")
+    );
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
+let gsiPromise = null;
+function loadGoogleScript() {
+  if (window.google?.accounts?.id) return Promise.resolve();
+  if (!gsiPromise) {
+    gsiPromise = new Promise((resolve, reject) => {
+      const el = document.createElement("script");
+      el.src = "https://accounts.google.com/gsi/client";
+      el.async = true;
+      el.onload = resolve;
+      el.onerror = () => { gsiPromise = null; reject(new Error("gsi")); };
+      document.head.appendChild(el);
+    });
+  }
+  return gsiPromise;
+}
+
+function GoogleButton({ onCredential, label = "signin_with" }) {
+  const ref = useRef(null);
+  const cbRef = useRef(onCredential);
+  cbRef.current = onCredential;
+  const [status, setStatus] = useState(GOOGLE_CLIENT_ID ? "loading" : "off"); // off | loading | ready | error
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID) return;
+    let cancelled = false;
+    loadGoogleScript()
+      .then(() => {
+        if (cancelled || !ref.current) return;
+        window.google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: (resp) => cbRef.current(resp.credential),
+        });
+        window.google.accounts.id.renderButton(ref.current, {
+          type: "standard", theme: "outline", size: "large", shape: "pill", text: label, width: 280, locale: "nl",
+        });
+        setStatus("ready");
+      })
+      .catch(() => !cancelled && setStatus("error"));
+    return () => { cancelled = true; };
+  }, [label]);
+  if (status === "off") {
+    return (
+      <p className="text-xs" style={{ color: "#6b7a70" }}>
+        Inloggen met Google is nog niet ingesteld (VITE_GOOGLE_CLIENT_ID ontbreekt).
+      </p>
+    );
+  }
+  return (
+    <div>
+      <div ref={ref} style={{ minHeight: 44 }} />
+      {status === "error" && (
+        <p className="text-xs" style={{ color: "#B85C38" }}>Google kon niet geladen worden. Controleer je verbinding.</p>
+      )}
+    </div>
+  );
+}
+
 const MAP_CENTER = { lat: 52.3731, lng: 4.8926 }; // Dam, Amsterdam — vervang door de echte servicelocatie
 const MAP_STYLE = [
   { elementType: "geometry", stylers: [{ color: "#EFF3EC" }] },
@@ -432,6 +509,7 @@ export default function RollyGo() {
   const [pendingAccount, setPendingAccount] = useState(null);
   const [verifyBank, setVerifyBank] = useState(null);
   const [verifyStatus, setVerifyStatus] = useState("idle"); // idle | processing
+  const [googleSignup, setGoogleSignup] = useState(false); // formulier is deels ingevuld via Google
   const [authIntent, setAuthIntent] = useState("signup"); // login | signup — which screen to show when there's no session
 
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -565,7 +643,7 @@ export default function RollyGo() {
   const accountValid =
     accountForm.firstName.trim() && accountForm.lastName.trim() && accountForm.street.trim() &&
     accountForm.houseNumber.trim() && isValidPostcode(accountForm.postcode) && accountForm.city.trim() &&
-    isValidEmail(accountForm.email) && isValidPhone(accountForm.phone) && isValidPassword(accountForm.password);
+    isValidEmail(accountForm.email) && isValidPhone(accountForm.phone) && (googleSignup || isValidPassword(accountForm.password));
 
   function updateAccount(field, value) {
     setAccountForm((f) => ({ ...f, [field]: value }));
@@ -586,7 +664,8 @@ export default function RollyGo() {
     setVerifyStatus("processing");
     setTimeout(() => {
       const iban = generateIBAN(verifyBank);
-      setAccount({ ...pendingAccount, iban, ibanVerified: true, verifiedBank: verifyBank });
+      setAccount({ ...pendingAccount, iban, ibanVerified: true, verifiedBank: verifyBank, provider: googleSignup ? "google" : "password" });
+      setGoogleSignup(false);
       setIsLoggedIn(true);
       setPendingAccount(null);
       setVerifyBank(null);
@@ -594,10 +673,37 @@ export default function RollyGo() {
       setRegisterStage("form");
     }, 1400);
   }
+  function handleGoogleCredential(credential) {
+    const info = decodeJwt(credential);
+    if (!info || !info.email) {
+      setLoginError("Inloggen met Google is mislukt. Probeer het opnieuw.");
+      return;
+    }
+    if (account && account.email.trim().toLowerCase() === info.email.toLowerCase()) {
+      setIsLoggedIn(true);
+      setLoginError("");
+      return;
+    }
+    // Nieuwe klant: gegevens van Google overnemen, rest nog invullen + iDEAL-verificatie
+    setGoogleSignup(true);
+    setAccountForm((f) => ({
+      ...f,
+      firstName: info.given_name || f.firstName,
+      lastName: info.family_name || f.lastName,
+      email: info.email,
+      password: "",
+    }));
+    setAccountTouched(false);
+    setRegisterStage("form");
+    setAuthIntent("signup");
+    setLoginError("");
+    setView("register");
+  }
   function editAccount() {
     setAccount(null);
     setAccountTouched(false);
     setIsLoggedIn(false);
+    setGoogleSignup(false);
     setRegisterStage("form");
   }
 
@@ -631,6 +737,7 @@ export default function RollyGo() {
     setLoginTouched(false);
   }
   function logout() {
+    setGoogleSignup(false);
     setIsLoggedIn(false);
     setLoginForm({ email: "", password: "" });
   }
@@ -1438,6 +1545,12 @@ export default function RollyGo() {
               >
                 <LogIn size={15} /> Inloggen
               </button>
+              <div className="flex items-center gap-3 pt-1" style={{ color: C.inkSoft }}>
+                <div className="flex-1 h-px" style={{ background: C.line }} />
+                <span className="text-xs">of</span>
+                <div className="flex-1 h-px" style={{ background: C.line }} />
+              </div>
+              <GoogleButton onCredential={handleGoogleCredential} label="signin_with" />
               {!account && (
                 <p className="text-sm pt-2" style={{ color: C.inkSoft }}>
                   Nog geen account?{" "}
@@ -1511,6 +1624,21 @@ export default function RollyGo() {
             </div>
           ) : (
             <div className="space-y-8 max-w-md">
+              {googleSignup ? (
+                <div className="rounded-xl p-4 text-sm" style={{ background: C.paperDeep }}>
+                  Je bent met Google ingelogd als <strong>{accountForm.email}</strong>. Vul hieronder je adres en
+                  telefoonnummer aan; een wachtwoord is niet nodig.
+                </div>
+              ) : (
+                <div>
+                  <GoogleButton onCredential={handleGoogleCredential} label="signup_with" />
+                  <div className="flex items-center gap-3 mt-4" style={{ color: C.inkSoft }}>
+                    <div className="flex-1 h-px" style={{ background: C.line }} />
+                    <span className="text-xs">of vul zelf in</span>
+                    <div className="flex-1 h-px" style={{ background: C.line }} />
+                  </div>
+                </div>
+              )}
               <div>
                 <div style={{ ...mono, fontSize: 12, color: C.moss }} className="uppercase tracking-wide mb-3">Persoonsgegevens</div>
                 <div className="grid sm:grid-cols-2 gap-4 mb-4">
@@ -1547,7 +1675,7 @@ export default function RollyGo() {
                 <div style={{ ...mono, fontSize: 12, color: C.moss }} className="uppercase tracking-wide mb-3">Contactgegevens</div>
                 <div className="space-y-4">
                   <TextField label="E-mailadres" type="email" value={accountForm.email} onChange={(v) => updateAccount("email", v)} touched={accountTouched} valid={isValidEmail(accountForm.email)} placeholder="naam@voorbeeld.nl" error="Vul een geldig e-mailadres in." />
-                  <div>
+                  {!googleSignup && (<div>
                     <TextField
                       label="Wachtwoord"
                       type="password"
@@ -1561,7 +1689,7 @@ export default function RollyGo() {
                     <p className="text-xs mt-2" style={{ color: C.inkSoft }}>
                       Een bevestiging hiervan sturen we na registratie naar het e-mailadres hierboven.
                     </p>
-                  </div>
+                  </div>)}
                 </div>
               </div>
               <div>
