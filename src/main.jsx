@@ -4,7 +4,7 @@ import "./index.css";
 import RollyGo from "./RollyGo.jsx";
 import Rolly from "./Rolly.jsx";
 
-// "/" or "#/go" -> Rolly Go (sharing app), "#/rental" -> Rolly (reservation app)
+// "/" or "#/go" -> Rolly Go (sharing app), "#rental" -> Rolly (reservation app)
 function App() {
   const [hash, setHash] = useState(window.location.hash);
   useEffect(() => {
@@ -12,7 +12,7 @@ function App() {
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
-  return hash === "#/rental" ? <Rolly /> : <RollyGo />;
+  return hash === "#rental" ? <Rolly /> : <RollyGo />;
 }
 
 createRoot(document.getElementById("root")).render(

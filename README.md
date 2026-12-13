@@ -3,7 +3,7 @@
 Dutch stroller service for parents of children up to 10 years old. Both apps are React prototypes (no backend, no real payments).
 
 - `src/RollyGo.jsx` - dockless stroller sharing (map, unlock code, ride timer, SEPA incasso afterwards). Opens at `/`.
-- `src/Rolly.jsx` - stroller rental/reservation web app (catalog, booking, iDEAL). Opens at `/#/rental`.
+- `src/Rolly.jsx` - stroller rental/reservation web app (catalog, booking, iDEAL). Opens at `/#rental`.
 
 ## Run locally
 
