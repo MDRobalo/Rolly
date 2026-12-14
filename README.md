@@ -49,3 +49,16 @@ Let op: Pages op een privé-repo vereist een betaald GitHub-plan.
 
 Prototype only: passwords live in React state, payments and mail are simulated.
 Optional: set `GOOGLE_MAPS_API_KEY` in `src/RollyGo.jsx` to use Google Maps instead of the built-in map.
+
+
+## Functies voor reizigers
+
+- **Tarief vooraf**: bij elke wagen staan voorbeeldkosten (10, 30 en 60 minuten) voordat je ontgrendelt.
+- **Reserveren**: een ingelogde gebruiker met geverifieerde bank kan een wagen 10 minuten gratis vasthouden (`src/lib/pricing.js`, `RESERVE_SECONDS`).
+- **Foto bij inleveren**: een rit kan pas worden beëindigd met een foto van de geparkeerde wagen; de foto staat op het bonnetje.
+- **Hulp en meldingen**: via "Hulp nodig?" meld je schade, vervuiling of een slot dat niet werkt. Meldingen staan onder "Mijn ritten". Dit is nog een prototype: er is geen backend, dus er wordt niets verstuurd.
+- **Installeerbaar (PWA)**: `public/manifest.webmanifest`, iconen en `public/sw.js`. De service worker wordt alleen in de productiebuild geregistreerd.
+
+## Nog niet gebouwd (vereist een backend of externe partijen)
+
+Echte accounts en tokenverificatie, echte betalingen (bijv. Mollie of Stripe SEPA), beheer van het wagenpark, en verzekering en juridische afspraken.

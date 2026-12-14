@@ -22,3 +22,19 @@ export async function demoLogin(page) {
 export async function firstFreePin(page) {
   return page.locator('[data-testid="pin"][data-busy="false"]').first();
 }
+
+export async function loginAndGoToMap(page) {
+  await demoLogin(page);
+  await openMenu(page);
+  await page.locator("button:visible", { hasText: "Kaart" }).first().click();
+}
+
+// 1x1 PNG, genoeg om een foto-upload te testen
+export const TINY_PNG = {
+  name: "wagen.png",
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64"
+  ),
+};

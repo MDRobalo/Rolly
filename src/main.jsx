@@ -15,6 +15,13 @@ function App() {
   return hash === "#rental" ? <Rolly /> : <RollyGo />;
 }
 
+// Installeerbaar maken: service worker alleen in de echte (productie)build en niet tijdens geautomatiseerde tests.
+if ("serviceWorker" in navigator && import.meta.env.PROD && !navigator.webdriver) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
+
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <App />

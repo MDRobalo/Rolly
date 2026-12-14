@@ -1,9 +1,9 @@
-import { Clock, Lock } from "lucide-react";
+import { Clock, Lock, LifeBuoy } from "lucide-react";
 import { GoogleMapCanvas } from "../components/GoogleMapCanvas.jsx";
 import { formatDuration } from "../lib/format.js";
 import { C, display, mono } from "../lib/theme.js";
 
-export function RidingView({ elapsed, activeType, liveCost, endRide }) {
+export function RidingView({ elapsed, activeType, liveCost, endRide, openHelp }) {
   return (
     <>
     <div className="relative flex-1" style={{ height: "calc(100vh - 64px)" }}>
@@ -35,6 +35,9 @@ export function RidingView({ elapsed, activeType, liveCost, endRide }) {
           style={{ background: C.rust, color: "#fff" }}
         >
           <Lock size={16} /> Rit beëindigen
+        </button>
+        <button onClick={openHelp} className="mt-3 w-full inline-flex items-center justify-center gap-1.5 text-xs font-medium underline" style={{ color: C.inkSoft }}>
+          <LifeBuoy size={13} /> Hulp nodig of schade melden?
         </button>
       </div>
     </div>

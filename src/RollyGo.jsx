@@ -15,6 +15,10 @@ import { NearbyCard } from "./components/map/NearbyCard.jsx";
 import { PickToast } from "./components/map/PickToast.jsx";
 import { NearbyChip } from "./components/map/NearbyChip.jsx";
 import { PinSheet } from "./components/map/PinSheet.jsx";
+import { ReservationBar } from "./components/map/ReservationBar.jsx";
+import { HelpDialog } from "./components/HelpDialog.jsx";
+import { ReturnPhotoDialog } from "./components/ReturnPhotoDialog.jsx";
+import { RESERVE_SECONDS } from "./lib/pricing.js";
 import { RidingView } from "./views/RidingView.jsx";
 import { PaymentView } from "./views/PaymentView.jsx";
 import { ReceiptView } from "./views/ReceiptView.jsx";
@@ -52,6 +56,11 @@ export default function RollyGo() {
   const [, setChargeStatus] = useState("idle"); // idle | processing
 
   const [trips, setTrips] = useState([]);
+  const [reservation, setReservation] = useState(null); // { pinId, type, endsAt }
+  const [reserveLeft, setReserveLeft] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [reports, setReports] = useState([]);
+  const [returnPhotoOpen, setReturnPhotoOpen] = useState(false);
   const [lastTrip, setLastTrip] = useState(null);
   const [showAllTrips, setShowAllTrips] = useState(false);
 
@@ -266,8 +275,29 @@ export default function RollyGo() {
     }, 900);
   }
 
+  // Reservering: een wagen 10 minuten vasthouden (gratis).
+  useEffect(() => {
+    if (!reservation) { setReserveLeft(0); return; }
+    const tick = () => {
+      const left = Math.max(0, Math.round((reservation.endsAt - Date.now()) / 1000));
+      setReserveLeft(left);
+      if (left <= 0) setReservation(null);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [reservation]);
+
+  function reservePin(pin) {
+    setReservation({ pinId: pin.id, type: pin.type, endsAt: Date.now() + RESERVE_SECONDS * 1000 });
+  }
+  function cancelReservation() {
+    setReservation(null);
+  }
+
   function confirmUnlocked() {
     if (!selectedPin) return;
+    setReservation(null);
     setActiveRide({ pinId: selectedPin.id, type: selectedPin.type, startedAt: new Date().toISOString() });
     setElapsed(0);
     setRiding(true);
@@ -279,7 +309,8 @@ export default function RollyGo() {
 
   const [returnCheck, setReturnCheck] = useState(null); // { distance, withinZone } | null
 
-  function endRide() {
+  function endRide(photo) {
+    setReturnPhotoOpen(false);
     setRiding(false);
     setChargeStatus("processing");
     setReturnCheck(null);
@@ -308,6 +339,7 @@ export default function RollyGo() {
           returnDistance: distance,
           returnedAtPickup: withinZone,
           endedAt: new Date().toISOString(),
+          photo: photo || null,
         };
         setTrips((t) => [trip, ...t]);
         setLastTrip(trip);
@@ -530,14 +562,23 @@ export default function RollyGo() {
           {/* aantal beschikbare wagens — tik voor de dichtstbijzijnde wagen en navigatie */}
           <NearbyChip nearbyOpen={nearbyOpen} setNearbyOpen={setNearbyOpen} filteredPins={filteredPins} />
 
+          {/* reservering */}
+          <ReservationBar
+            reservation={selectedPin ? null : reservation}
+            reserveLeft={reserveLeft}
+            typeName={reservation ? TYPES[reservation.type].name : ""}
+            openSheet={() => openSheet(PINS.find((p) => p.id === reservation.pinId))}
+            cancelReservation={cancelReservation}
+          />
+
           {/* bottom sheet */}
-          <PinSheet selectedPin={selectedPin} userPos={userPos} locStatus={locStatus} locIsTest={locIsTest} pinAddresses={pinAddresses} sheetStage={sheetStage} unlockCode={unlockCode} codeSeconds={codeSeconds} account={account} isLoggedIn={isLoggedIn} closeSheet={closeSheet} requestLocation={requestLocation} applyTestLocation={applyTestLocation} generateCode={generateCode} confirmUnlocked={confirmUnlocked} openLogin={openLogin} openSignup={openSignup} />
+          <PinSheet selectedPin={selectedPin} userPos={userPos} locStatus={locStatus} locIsTest={locIsTest} pinAddresses={pinAddresses} sheetStage={sheetStage} unlockCode={unlockCode} codeSeconds={codeSeconds} account={account} isLoggedIn={isLoggedIn} closeSheet={closeSheet} requestLocation={requestLocation} applyTestLocation={applyTestLocation} generateCode={generateCode} confirmUnlocked={confirmUnlocked} openLogin={openLogin} openSignup={openSignup} reservation={reservation} reserveLeft={reserveLeft} reservePin={reservePin} cancelReservation={cancelReservation} openHelp={() => setHelpOpen(true)} />
         </div>
       )}
 
       {/* ---------------- RIDING ---------------- */}
       {view === "riding" && activeRide && (
-        <RidingView elapsed={elapsed} activeType={activeType} liveCost={liveCost} endRide={endRide} />
+        <RidingView elapsed={elapsed} activeType={activeType} liveCost={liveCost} endRide={() => setReturnPhotoOpen(true)} openHelp={() => setHelpOpen(true)} />
       )}
 
       {/* ---------------- PAYMENT (automatische afhandeling) ---------------- */}
@@ -552,7 +593,7 @@ export default function RollyGo() {
 
       {/* ---------------- TRIPS ---------------- */}
       {view === "trips" && (
-        <TripsView trips={trips} showAllTrips={showAllTrips} setShowAllTrips={setShowAllTrips} account={account} isLoggedIn={isLoggedIn} openLogin={openLogin} openSignup={openSignup} goMap={goMap} />
+        <TripsView reports={reports} trips={trips} showAllTrips={showAllTrips} setShowAllTrips={setShowAllTrips} account={account} isLoggedIn={isLoggedIn} openLogin={openLogin} openSignup={openSignup} goMap={goMap} />
       )}
 
       {/* ---------------- OVER ROLLY ---------------- */}
@@ -562,6 +603,24 @@ export default function RollyGo() {
 
       {/* ---------------- REGISTER / ACCOUNT ---------------- */}
       {view === "register" && <RegisterView account={account} accountForm={accountForm} accountTouched={accountTouched} addressStatus={addressStatus} registerStage={registerStage} pendingAccount={pendingAccount} verifyBank={verifyBank} setVerifyBank={setVerifyBank} verifyStatus={verifyStatus} googleSignup={googleSignup} authIntent={authIntent} isLoggedIn={isLoggedIn} loginForm={loginForm} loginError={loginError} loginTouched={loginTouched} forgotMode={forgotMode} forgotEmail={forgotEmail} setForgotEmail={setForgotEmail} forgotSent={forgotSent} updateAccount={updateAccount} proceedToVerify={proceedToVerify} backToForm={backToForm} confirmVerification={confirmVerification} handleGoogleCredential={handleGoogleCredential} editAccount={editAccount} updateLogin={updateLogin} attemptLogin={attemptLogin} simulateLogin={simulateLogin} openLogin={openLogin} openSignup={openSignup} openForgotPassword={openForgotPassword} backToLogin={backToLogin} sendLoginLink={sendLoginLink} goMap={goMap} />}
+
+      {/* ---------------- Dialogen ---------------- */}
+      {returnPhotoOpen && activeType && (
+        <ReturnPhotoDialog typeName={activeType.name} onCancel={() => setReturnPhotoOpen(false)} onConfirm={endRide} />
+      )}
+      {helpOpen && (
+        <HelpDialog
+          context={
+            selectedPin
+              ? `${TYPES[selectedPin.type].name}${pinAddresses[selectedPin.id] ? ", " + pinAddresses[selectedPin.id] : ""}`
+              : activeType
+              ? `${activeType.name} (huidige rit)`
+              : null
+          }
+          onClose={() => setHelpOpen(false)}
+          onSubmit={(r) => setReports((list) => [r, ...list])}
+        />
+      )}
     </div>
   );
 }

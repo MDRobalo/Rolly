@@ -15,6 +15,9 @@ export function ReceiptView({ setView, lastTrip, goMap }) {
       <div className="inline-block rounded-full px-5 py-2 mb-8" style={{ ...mono, background: C.card, border: `1px dashed ${C.line}`, letterSpacing: "0.06em" }}>
         {lastTrip.code}
       </div>
+      {lastTrip.photo && (
+        <img src={lastTrip.photo} alt="Foto van de geparkeerde wagen" className="mx-auto mb-6 rounded-xl object-cover" style={{ maxHeight: 160 }} />
+      )}
       <div className="rounded-xl p-5 text-sm text-left space-y-2.5 mb-8" style={{ background: C.card, border: `1px solid ${C.line}` }}>
         <Row label="Wagen" value={lastTrip.typeName} />
         <Row label="Rijtijd" value={formatDuration(lastTrip.duration)} />

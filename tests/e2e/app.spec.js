@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { openApp, openMenu, demoLogin, firstFreePin } from "./helpers.js";
+import { openApp, openMenu, demoLogin, firstFreePin, loginAndGoToMap, TINY_PNG } from "./helpers.js";
 
 test.describe("kaart", () => {
   test("toont pins en het aantal beschikbare wagens", async ({ page }) => {
@@ -63,16 +63,113 @@ test.describe("inloggen en registreren", () => {
 });
 
 test.describe("rit", () => {
-  test("volledige rit: ontgrendelen, rijden, beëindigen en bonnetje", async ({ page }) => {
+  test("volledige rit met verplichte foto: ontgrendelen, rijden, beëindigen en bonnetje", async ({ page }) => {
     await openApp(page);
-    await demoLogin(page);
-    // Terug naar de kaart na de demo-login
-    await openMenu(page);
-    await page.locator("button:visible", { hasText: "Kaart" }).first().click();
+    await loginAndGoToMap(page);
     await (await firstFreePin(page)).click();
     await page.getByRole("button", { name: /Ontgrendel deze wagen/ }).click();
     await page.getByRole("button", { name: /Slot is open, start de rit/ }).click();
     await page.getByRole("button", { name: /Rit beëindigen/ }).click();
+
+    const dialog = page.getByRole("dialog");
+    const finish = dialog.getByRole("button", { name: /Rit beëindigen/ });
+    await expect(finish).toBeDisabled(); // zonder foto kan de rit niet worden beëindigd
+    await dialog.getByLabel("Foto van de wagen").setInputFiles(TINY_PNG);
+    await expect(finish).toBeEnabled();
+    await finish.click();
+
     await expect(page.getByText("Bedankt voor je rit!")).toBeVisible({ timeout: 20000 });
+    await expect(page.getByAltText("Foto van de geparkeerde wagen")).toBeVisible();
+  });
+
+  test("de foto-dialoog kan worden geannuleerd: de rit loopt door", async ({ page }) => {
+    await openApp(page);
+    await loginAndGoToMap(page);
+    await (await firstFreePin(page)).click();
+    await page.getByRole("button", { name: /Ontgrendel deze wagen/ }).click();
+    await page.getByRole("button", { name: /Slot is open, start de rit/ }).click();
+    await page.getByRole("button", { name: /Rit beëindigen/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Sluiten" }).click();
+    await expect(page.getByText(/Onderweg/)).toBeVisible();
+  });
+});
+
+test.describe("tarief en reserveren", () => {
+  test("toont voorbeeldkosten voor een rit", async ({ page }) => {
+    await openApp(page);
+    await (await firstFreePin(page)).click();
+    await expect(page.getByTestId("cost-examples")).toContainText(/10 min ≈ €\d+\.\d{2}/);
+    await expect(page.getByTestId("cost-examples")).toContainText(/60 min/);
+  });
+
+  test("een wagen 10 minuten reserveren en weer annuleren", async ({ page }) => {
+    await openApp(page);
+    await loginAndGoToMap(page);
+    await (await firstFreePin(page)).click();
+    await page.getByRole("button", { name: /Reserveer 10 minuten/ }).click();
+    await expect(page.getByText(/Gereserveerd · nog/)).toBeVisible();
+    await page.getByRole("button", { name: "Sluiten en andere wagen kiezen" }).click();
+    const bar = page.getByTestId("reservation-bar");
+    await expect(bar).toContainText("is voor je gereserveerd");
+    await bar.getByRole("button", { name: "Annuleren" }).click();
+    await expect(bar).toHaveCount(0);
+  });
+
+  test("reserveren kan niet zonder ingelogd te zijn", async ({ page }) => {
+    await openApp(page);
+    await (await firstFreePin(page)).click();
+    await expect(page.getByRole("button", { name: /Reserveer 10 minuten/ })).toHaveCount(0);
+  });
+});
+
+test.describe("hulp en meldingen", () => {
+  test("een melding doen met validatie en terugvinden bij Mijn ritten", async ({ page }) => {
+    await openApp(page);
+    await loginAndGoToMap(page);
+    await (await firstFreePin(page)).click();
+    await page.getByRole("button", { name: /Hulp nodig of iets melden/ }).click();
+
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Melding versturen" }).click();
+    await expect(dialog.getByText("Kies een soort melding.")).toBeVisible();
+
+    await dialog.getByText("Anders", { exact: true }).click();
+    await dialog.getByRole("button", { name: "Melding versturen" }).click();
+    await expect(dialog.getByText("Vertel kort wat er aan de hand is.")).toBeVisible();
+
+    await dialog.getByLabel("Toelichting").fill("Het wiel zit los");
+    await dialog.getByRole("button", { name: "Melding versturen" }).click();
+    const ref = (await dialog.getByTestId("report-ref").innerText()).trim();
+    expect(ref).toMatch(/^MEL-[A-Z0-9]{4}$/);
+    await dialog.getByRole("button", { name: "Sluiten" }).last().click();
+
+    await openMenu(page);
+    await page.locator("button:visible", { hasText: "Mijn ritten" }).first().click();
+    await expect(page.getByTestId("reports-list")).toContainText(ref);
+  });
+
+  test("Escape sluit het hulpvenster", async ({ page }) => {
+    await openApp(page);
+    await (await firstFreePin(page)).click();
+    await page.getByRole("button", { name: /Hulp nodig of iets melden/ }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});
+
+test.describe("installeerbaar", () => {
+  test("manifest en iconen zijn bereikbaar", async ({ page, request }) => {
+    await openApp(page);
+    const href = await page.locator('link[rel="manifest"]').getAttribute("href");
+    const res = await request.get(new URL(href, page.url()).toString());
+    expect(res.ok()).toBe(true);
+    const manifest = await res.json();
+    expect(manifest.display).toBe("standalone");
+    expect(manifest.icons.length).toBeGreaterThanOrEqual(2);
+    for (const icon of manifest.icons) {
+      const r = await request.get(new URL(icon.src, page.url()).toString());
+      expect(r.ok(), icon.src).toBe(true);
+    }
   });
 });

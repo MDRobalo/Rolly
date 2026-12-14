@@ -1,10 +1,11 @@
-import { X, MapPin, Navigation, Unlock, Loader2, ShieldCheck, LogIn } from "lucide-react";
+import { X, MapPin, Navigation, Unlock, Loader2, ShieldCheck, LogIn, Clock, LifeBuoy } from "lucide-react";
 import { TYPES } from "../../lib/constants.js";
-import { formatDistanceM } from "../../lib/format.js";
+import { estimateCosts, RESERVE_SECONDS } from "../../lib/pricing.js";
+import { formatDistanceM, formatDuration } from "../../lib/format.js";
 import { distanceMeters, mapsDirectionsUrl } from "../../lib/geo.js";
 import { C, display, mono } from "../../lib/theme.js";
 
-export function PinSheet({ selectedPin, userPos, locStatus, locIsTest, pinAddresses, sheetStage, unlockCode, codeSeconds, account, isLoggedIn, closeSheet, requestLocation, applyTestLocation, generateCode, confirmUnlocked, openLogin, openSignup }) {
+export function PinSheet({ selectedPin, userPos, locStatus, locIsTest, pinAddresses, sheetStage, unlockCode, codeSeconds, account, isLoggedIn, closeSheet, requestLocation, applyTestLocation, generateCode, confirmUnlocked, openLogin, openSignup, reservation, reserveLeft, reservePin, cancelReservation, openHelp }) {
   return (
     <>
       {selectedPin && (
@@ -86,7 +87,15 @@ export function PinSheet({ selectedPin, userPos, locStatus, locIsTest, pinAddres
                   <div style={{ ...mono, fontSize: 20, fontWeight: 600 }}>€{TYPES[selectedPin.type].unlock.toFixed(2)}</div>
                 </div>
 
+                <div className="mb-5 text-xs" style={{ color: C.inkSoft }} data-testid="cost-examples">
+                  Bijvoorbeeld:{" "}
+                  {estimateCosts(TYPES[selectedPin.type])
+                    .map((e) => `${e.minutes} min ≈ €${e.cost.toFixed(2)}`)
+                    .join(" · ")}
+                </div>
+
                 {account && account.ibanVerified && isLoggedIn ? (
+                  <>
                   <button
                     onClick={generateCode}
                     disabled={sheetStage === "generating"}
@@ -99,6 +108,25 @@ export function PinSheet({ selectedPin, userPos, locStatus, locIsTest, pinAddres
                       <><Unlock size={16} /> Ontgrendel deze wagen</>
                     )}
                   </button>
+                    <div className="mt-2.5">
+                      {reservation && reservation.pinId === selectedPin.id ? (
+                        <div className="flex items-center justify-between rounded-full px-4 py-2.5 text-sm" style={{ background: C.paperDeep }}>
+                          <span className="flex items-center gap-1.5"><Clock size={14} /> Gereserveerd · nog {formatDuration(reserveLeft)}</span>
+                          <button onClick={cancelReservation} className="font-semibold underline">Annuleren</button>
+                        </div>
+                      ) : reservation ? (
+                        <div className="text-xs text-center" style={{ color: C.inkSoft }}>Je hebt al een andere wagen gereserveerd.</div>
+                      ) : (
+                        <button
+                          onClick={() => reservePin(selectedPin)}
+                          className="w-full inline-flex items-center justify-center gap-2 rounded-full py-3 text-sm font-semibold"
+                          style={{ border: `1px solid ${C.line}`, color: C.ink }}
+                        >
+                          <Clock size={15} /> Reserveer {RESERVE_SECONDS / 60} minuten (gratis)
+                        </button>
+                      )}
+                    </div>
+                  </>
                 ) : account ? (
                   <div className="rounded-xl p-4" style={{ background: C.paperDeep }}>
                     <div className="flex items-center gap-2 mb-1.5 font-medium text-sm">
@@ -141,6 +169,9 @@ export function PinSheet({ selectedPin, userPos, locStatus, locIsTest, pinAddres
                     </button>
                   </div>
                 )}
+                <button onClick={openHelp} className="mt-4 w-full inline-flex items-center justify-center gap-1.5 text-xs font-medium underline" style={{ color: C.inkSoft }}>
+                  <LifeBuoy size={13} /> Hulp nodig of iets melden?
+                </button>
               </>
             )}
 
@@ -178,6 +209,9 @@ export function PinSheet({ selectedPin, userPos, locStatus, locIsTest, pinAddres
                   style={{ border: `1px solid ${C.line}`, color: C.ink }}
                 >
                   Nieuwe code aanvragen
+                </button>
+                <button onClick={openHelp} className="mt-4 inline-flex items-center justify-center gap-1.5 text-xs font-medium underline" style={{ color: C.inkSoft }}>
+                  <LifeBuoy size={13} /> Werkt de code niet? Hulp nodig
                 </button>
               </div>
             )}

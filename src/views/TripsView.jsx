@@ -3,7 +3,7 @@ import { Eyebrow } from "../components/ui.jsx";
 import { formatDate, formatDuration, maskIBAN } from "../lib/format.js";
 import { C, display, mono } from "../lib/theme.js";
 
-export function TripsView({ trips, showAllTrips, setShowAllTrips, account, isLoggedIn, openLogin, openSignup, goMap }) {
+export function TripsView({ reports = [], trips, showAllTrips, setShowAllTrips, account, isLoggedIn, openLogin, openSignup, goMap }) {
   return (
     <>
     <section className="max-w-3xl mx-auto px-5 sm:px-8 py-14 w-full">
@@ -65,6 +65,23 @@ export function TripsView({ trips, showAllTrips, setShowAllTrips, account, isLog
               {showAllTrips ? "Toon minder" : `Alle ritten weergeven (${trips.length})`}
             </button>
           )}
+        </div>
+      )}
+
+      {reports.length > 0 && (
+        <div className="mt-10" data-testid="reports-list">
+          <Eyebrow>Mijn meldingen</Eyebrow>
+          <div className="mt-3 space-y-2">
+            {reports.map((r) => (
+              <div key={r.id} className="rounded-xl p-4 text-sm flex items-center justify-between gap-3" style={{ background: C.card, border: `1px solid ${C.line}` }}>
+                <div className="min-w-0">
+                  <div className="font-medium">{r.category}{r.context ? ` · ${r.context}` : ""}</div>
+                  <div className="text-xs" style={{ color: C.inkSoft }}>{formatDate(r.at)}</div>
+                </div>
+                <span style={{ ...mono, fontSize: 12 }}>{r.id}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </section>
