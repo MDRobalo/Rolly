@@ -475,7 +475,7 @@ function GoogleMapCanvas({ pins, onPinClick, dimmed, userPos, focus }) {
         zoom: 15,
         disableDefaultUI: true,
         zoomControl: true,
-        zoomControlOptions: { position: g.ControlPosition.RIGHT_CENTER },
+        zoomControlOptions: { position: g.ControlPosition.RIGHT_BOTTOM },
         styles: MAP_STYLE,
       });
     }
@@ -575,6 +575,7 @@ export default function RollyGo() {
   const [searchResults, setSearchResults] = useState([]);
   const [searchState, setSearchState] = useState("idle"); // idle | loading | done | error
   const [searchOpen, setSearchOpen] = useState(false);
+  const [locMsg, setLocMsg] = useState(""); // korte melding bij het locatie-icoon
   const [pinAddresses, setPinAddresses] = useState({}); // pinId -> adres | null (niet gevonden)
   const [sheetStage, setSheetStage] = useState("details"); // details | generating | code
   const [unlockCode, setUnlockCode] = useState(null);
@@ -667,8 +668,14 @@ export default function RollyGo() {
   }
 
   function requestLocation(focusAfter = false) {
+    setLocMsg("");
+    // Bekende positie: meteen erheen, daarna eventueel verversen.
+    if (focusAfter === true && userPos) {
+      setMapFocus({ ...userPos, zoom: 16, marker: false, nonce: Date.now() });
+    }
     if (!navigator.geolocation) {
       setLocStatus("unavailable");
+      if (focusAfter === true) setLocMsg("Je browser ondersteunt geen locatie.");
       return;
     }
     setLocStatus("loading");
@@ -679,10 +686,29 @@ export default function RollyGo() {
         setLocStatus("ok");
         if (focusAfter === true) setMapFocus({ ...here, zoom: 16, marker: false, nonce: Date.now() });
       },
-      (err) => setLocStatus(err && err.code === 1 ? "denied" : "unavailable"),
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+      (err) => {
+        const code = err && err.code;
+        setLocStatus(code === 1 ? "denied" : "unavailable");
+        if (focusAfter === true) {
+          setLocMsg(
+            code === 1
+              ? "Locatietoegang is geblokkeerd. Klik op het slotje in de adresbalk, zet Locatie op Toestaan en probeer het opnieuw."
+              : code === 3
+              ? "Je locatie bepalen duurde te lang. Probeer het opnieuw."
+              : "Je locatie is nu niet beschikbaar. Controleer of locatieservices aan staan."
+          );
+        }
+      },
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }
     );
   }
+
+  // Locatiemelding verdwijnt vanzelf.
+  useEffect(() => {
+    if (!locMsg) return;
+    const t = setTimeout(() => setLocMsg(""), 8000);
+    return () => clearTimeout(t);
+  }, [locMsg]);
 
   // Zoekbalk: adres of plaats zoeken (met korte vertraging tijdens het typen).
   useEffect(() => {
@@ -1130,14 +1156,27 @@ export default function RollyGo() {
             })}
           </div>
 
-          {/* locate-me button */}
+          {/* locate-me button — links naast de zoomknoppen (rechtsonder) */}
+          {locMsg && (
+            <div
+              className="absolute left-4 right-4 sm:left-auto sm:right-5 sm:w-80 rounded-xl px-4 py-3 text-sm shadow-sm"
+              style={{ bottom: 92, background: C.card, border: `1px solid ${C.rust}`, color: C.ink, zIndex: 12 }}
+              role="status"
+            >
+              {locMsg}
+            </div>
+          )}
           <button
             className="absolute rounded-full flex items-center justify-center shadow-sm"
-            style={{ bottom: 24, right: 20, width: 44, height: 44, background: C.card, border: `1px solid ${C.line}`, zIndex: 10 }}
+            style={{ bottom: 34, right: 64, width: 44, height: 44, background: C.card, border: `1px solid ${C.line}`, zIndex: 10 }}
             aria-label="Ga naar mijn huidige locatie"
             onClick={() => requestLocation(true)}
           >
-            <Navigation size={18} style={{ color: C.ink }} />
+            {locStatus === "loading" ? (
+              <Loader2 size={18} className="animate-spin" style={{ color: C.moss }} />
+            ) : (
+              <Navigation size={18} style={{ color: userPos ? "#2F6FDE" : C.ink }} />
+            )}
           </button>
 
           {/* legend chip */}
