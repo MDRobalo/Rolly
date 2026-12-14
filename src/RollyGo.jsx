@@ -141,7 +141,7 @@ function GoogleButton({ onCredential, label = "signin_with" }) {
   );
 }
 
-const MAP_CENTER = { lat: 52.3731, lng: 4.8926 }; // Dam, Amsterdam — vervang door de echte servicelocatie
+const MAP_CENTER = { lat: 51.9230, lng: 4.4800 }; // Rotterdam centrum (Binnenrotte/Markthal) — vervang door de echte servicelocatie
 const MAP_STYLE = [
   { elementType: "geometry", stylers: [{ color: "#EFF3EC" }] },
   { elementType: "labels.text.fill", stylers: [{ color: "#4C5A50" }] },
@@ -155,13 +155,13 @@ const MAP_STYLE = [
 ];
 
 const PINS = [
-  { id: "p1", type: "puck", top: "27%", left: "33%", distance: 80, position: { lat: 52.3745, lng: 4.8905 } },
-  { id: "p2", type: "terrein", top: "58%", left: "64%", distance: 210, position: { lat: 52.3712, lng: 4.8965 } },
-  { id: "p3", type: "compact", top: "42%", left: "80%", distance: 340, position: { lat: 52.3728, lng: 4.8998 } },
-  { id: "p4", type: "meerijder", top: "70%", left: "20%", distance: 260, position: { lat: 52.3701, lng: 4.8878 } },
-  { id: "p5", type: "tweeling", top: "16%", left: "68%", distance: 420, position: { lat: 52.3762, lng: 4.8972 } },
-  { id: "p6", type: "puck", top: "77%", left: "48%", distance: 190, position: { lat: 52.3695, lng: 4.8930 } },
-  { id: "p7", type: "terrein", top: "35%", left: "52%", distance: 130, busy: true, position: { lat: 52.3736, lng: 4.8935 } },
+  { id: "p1", type: "puck", top: "27%", left: "33%", distance: 80, position: { lat: 51.9244, lng: 4.4779 } },
+  { id: "p2", type: "terrein", top: "58%", left: "64%", distance: 210, position: { lat: 51.9211, lng: 4.4839 } },
+  { id: "p3", type: "compact", top: "42%", left: "80%", distance: 340, position: { lat: 51.9227, lng: 4.4872 } },
+  { id: "p4", type: "meerijder", top: "70%", left: "20%", distance: 260, position: { lat: 51.92, lng: 4.4752 } },
+  { id: "p5", type: "tweeling", top: "16%", left: "68%", distance: 420, position: { lat: 51.9261, lng: 4.4846 } },
+  { id: "p6", type: "puck", top: "77%", left: "48%", distance: 190, position: { lat: 51.9194, lng: 4.4804 } },
+  { id: "p7", type: "terrein", top: "35%", left: "52%", distance: 130, busy: true, position: { lat: 51.9235, lng: 4.4809 } },
 ];
 
 const IDEAL_BANKS = ["ABN AMRO", "ING", "Rabobank", "Bunq", "SNS", "Knab", "ASN Bank", "Triodos Bank"];
@@ -749,10 +749,10 @@ export default function RollyGo() {
     const demoAccount = {
       firstName: "Eva",
       lastName: "de Vries",
-      street: "Prinsengracht",
-      houseNumber: "12",
-      postcode: "1015 DK",
-      city: "Amsterdam",
+      street: "Coolsingel",
+      houseNumber: "40",
+      postcode: "3011 AD",
+      city: "Rotterdam",
       email: "eva.devries@voorbeeld.nl",
       phone: "0612345678",
       password: "Demo#2026",
