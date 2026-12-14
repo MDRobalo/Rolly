@@ -461,6 +461,8 @@ function MapCanvas({ pins, onPinClick, dimmed, focus }) {
             return (
               <button
                 key={p.id}
+                data-testid="pin"
+                data-busy={p.busy ? "true" : "false"}
                 onClick={() => { if (drag.current.moved) return; !p.busy && onPinClick(p); }}
                 className="absolute flex items-center justify-center rounded-full transition-transform"
                 style={{
