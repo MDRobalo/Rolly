@@ -63,7 +63,7 @@ function ageOverlapsBand(typeAge, bandKey) {
 // console.cloud.google.com, met facturering ingeschakeld en de "Maps
 // JavaScript API" geactiveerd). Zonder sleutel valt de app automatisch
 // terug op de zelfgetekende kaart.
-const GOOGLE_MAPS_API_KEY = "";
+const GOOGLE_MAPS_API_KEY = (import.meta.env && import.meta.env.VITE_GOOGLE_MAPS_API_KEY) || "";
 // ---- Google-login configuratie ----------------------------------------
 // Maak in console.cloud.google.com een OAuth 2.0 Client ID (type "Web
 // application") aan en zet bij "Authorized JavaScript origins" het adres
