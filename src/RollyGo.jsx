@@ -287,20 +287,87 @@ async function reverseGeocode(lat, lng) {
   return doc.weergavenaam;
 }
 
-// Adres/plaats zoeken via PDOK (geeft meteen coördinaten terug).
-async function searchPlaces(query) {
-  const q = encodeURIComponent(query.trim());
-  const url = `https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q=${q}&fq=type:(adres OR weg OR woonplaats OR postcode)&rows=5&fl=id,weergavenaam,centroide_ll`;
+// Zoeken: PDOK (exacte Nederlandse adressen, postcodes, straten, wijken) én Photon
+// (OpenStreetMap: plekken zoals parken, stations, winkels en gebouwen). Beide zijn
+// gratis en zonder sleutel. Resultaten dicht bij de servicelocatie komen bovenaan.
+async function pdokQuery(q, extraFq) {
+  const enc = encodeURIComponent(q);
+  const url = `https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q=${enc}&fq=type:(adres OR weg OR woonplaats OR postcode OR buurt OR wijk)${extraFq || ""}&rows=6&fl=id,weergavenaam,centroide_ll`;
   const res = await fetch(url);
-  if (!res.ok) throw new Error("PDOK zoeken mislukt");
+  if (!res.ok) throw new Error("PDOK");
   const data = await res.json();
   const docs = (data && data.response && data.response.docs) || [];
   return docs
     .map((d) => {
       const m = /POINT\(([-\d.]+) ([-\d.]+)\)/.exec(d.centroide_ll || "");
-      return m ? { id: d.id, label: d.weergavenaam, lat: parseFloat(m[2]), lng: parseFloat(m[1]) } : null;
+      return m ? { id: "pdok-" + d.id, label: d.weergavenaam, lat: parseFloat(m[2]), lng: parseFloat(m[1]), src: "pdok" } : null;
     })
     .filter(Boolean);
+}
+// Eerst resultaten binnen de gemeente Rotterdam, daarna de rest van Nederland.
+async function searchPdok(q) {
+  const [local, global] = await Promise.allSettled([pdokQuery(q, "&fq=gemeentenaam:Rotterdam"), pdokQuery(q)]);
+  if (local.status === "rejected" && global.status === "rejected") throw new Error("PDOK");
+  return [...(local.status === "fulfilled" ? local.value : []), ...(global.status === "fulfilled" ? global.value : [])];
+}
+async function searchPhoton(q) {
+  const enc = encodeURIComponent(q);
+  const url = `https://photon.komoot.io/api/?q=${enc}&lat=${MAP_CENTER.lat}&lon=${MAP_CENTER.lng}&limit=8`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+  if (!res.ok) throw new Error("Photon");
+  const data = await res.json();
+  return ((data && data.features) || [])
+    .filter((f) => f.properties && f.properties.countrycode === "NL" && f.geometry && f.geometry.coordinates)
+    .map((f) => {
+      const pr = f.properties;
+      const street = [pr.street, pr.housenumber].filter(Boolean).join(" ");
+      const parts = [pr.name, street && street !== pr.name ? street : "", pr.postcode, pr.city || pr.county].filter(Boolean);
+      const label = parts.filter((v, i) => parts.indexOf(v) === i).join(", ");
+      return { id: "osm-" + pr.osm_type + pr.osm_id, label, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], src: "osm" };
+    });
+}
+// Google Places (als de kaart geladen is): beste resultaten, ook voor plekken.
+async function searchGoogle(q, token) {
+  const { AutocompleteSuggestion } = await window.google.maps.importLibrary("places");
+  const { suggestions } = await AutocompleteSuggestion.fetchAutocompleteSuggestions({
+    input: q,
+    sessionToken: token,
+    includedRegionCodes: ["nl"],
+    language: "nl",
+    region: "nl",
+    locationBias: { center: { lat: MAP_CENTER.lat, lng: MAP_CENTER.lng }, radius: 20000 },
+  });
+  return suggestions
+    .filter((x) => x.placePrediction)
+    .slice(0, 6)
+    .map((x) => ({ id: "g-" + x.placePrediction.placeId, label: x.placePrediction.text.text, prediction: x.placePrediction, src: "google" }));
+}
+async function searchPlaces(query, token) {
+  const q = query.trim();
+  if (GOOGLE_MAPS_API_KEY && window.google && window.google.maps && window.google.maps.importLibrary) {
+    try {
+      const g = await searchGoogle(q, token);
+      if (g.length > 0) return g;
+    } catch {
+      /* val terug op PDOK/Photon */
+    }
+  }
+  const [pdok, osm] = await Promise.allSettled([searchPdok(q), searchPhoton(q)]);
+  if (pdok.status === "rejected" && osm.status === "rejected") throw new Error("zoeken mislukt");
+  const a = pdok.status === "fulfilled" ? pdok.value : [];
+  const o = osm.status === "fulfilled" ? osm.value : [];
+  // Bevat de zoekterm een huisnummer, dan eerst de PDOK-adressen; anders eerst de plekken.
+  const ordered = /\d/.test(q) ? [...a, ...o] : [...o, ...a];
+  const seen = [];
+  const unique = ordered.filter((r) => {
+    const name = (l) => l.split(",")[0].trim().toLowerCase();
+    const dup = seen.some((x) => name(x.label) === name(r.label) && distanceMeters(x, r) < 400);
+    if (!dup) seen.push(r);
+    return !dup;
+  });
+  const near = unique.filter((r) => distanceMeters(MAP_CENTER, r) < 30000);
+  const far = unique.filter((r) => distanceMeters(MAP_CENTER, r) >= 30000);
+  return [...near, ...far].slice(0, 6);
 }
 
 // Afstand in meters tussen twee coördinaten (haversine, hemelsbreed).
@@ -575,6 +642,9 @@ export default function RollyGo() {
   const [searchResults, setSearchResults] = useState([]);
   const [searchState, setSearchState] = useState("idle"); // idle | loading | done | error
   const [searchOpen, setSearchOpen] = useState(false);
+  const placesTokenRef = useRef(null);
+  const skipSearchRef = useRef(""); // label van net gekozen plek: niet opnieuw zoeken
+  const [locIsTest, setLocIsTest] = useState(false); // positie komt van een testlocatie
   const [locMsg, setLocMsg] = useState(""); // korte melding bij het locatie-icoon
   const [pinAddresses, setPinAddresses] = useState({}); // pinId -> adres | null (niet gevonden)
   const [sheetStage, setSheetStage] = useState("details"); // details | generating | code
@@ -684,6 +754,7 @@ export default function RollyGo() {
         const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setUserPos(here);
         setLocStatus("ok");
+        setLocIsTest(false);
         if (focusAfter === true) setMapFocus({ ...here, zoom: 16, marker: false, nonce: Date.now() });
       },
       (err) => {
@@ -703,6 +774,16 @@ export default function RollyGo() {
     );
   }
 
+  // Testlocatie: handig om de app te proberen zonder locatietoegang te geven.
+  function applyTestLocation(pos, refocus = true) {
+    const here = pos || { lat: MAP_CENTER.lat, lng: MAP_CENTER.lng };
+    setUserPos(here);
+    setLocStatus("ok");
+    setLocIsTest(true);
+    setLocMsg("");
+    if (refocus) setMapFocus({ ...here, zoom: 16, marker: false, nonce: Date.now() });
+  }
+
   // Locatiemelding verdwijnt vanzelf.
   useEffect(() => {
     if (!locMsg) return;
@@ -713,22 +794,45 @@ export default function RollyGo() {
   // Zoekbalk: adres of plaats zoeken (met korte vertraging tijdens het typen).
   useEffect(() => {
     const q = searchQuery.trim();
+    if (searchQuery === skipSearchRef.current) { setSearchState("idle"); return; }
     if (q.length < 3) { setSearchResults([]); setSearchState("idle"); return; }
     setSearchState("loading");
     let cancelled = false;
     const t = setTimeout(() => {
-      searchPlaces(q)
+      (async () => {
+        if (!placesTokenRef.current && window.google && window.google.maps && window.google.maps.importLibrary) {
+          try {
+            const { AutocompleteSessionToken } = await window.google.maps.importLibrary("places");
+            placesTokenRef.current = new AutocompleteSessionToken();
+          } catch { /* geen token is ook prima */ }
+        }
+        return searchPlaces(q, placesTokenRef.current || undefined);
+      })()
         .then((r) => { if (!cancelled) { setSearchResults(r); setSearchState("done"); } })
         .catch(() => { if (!cancelled) { setSearchResults([]); setSearchState("error"); } });
     }, 350);
     return () => { cancelled = true; clearTimeout(t); };
   }, [searchQuery]);
 
-  function pickPlace(place) {
+  async function pickPlace(place) {
+    skipSearchRef.current = place.label;
     setSearchQuery(place.label);
     setSearchOpen(false);
     setSelectedPin(null);
-    setMapFocus({ lat: place.lat, lng: place.lng, zoom: 17, marker: true, label: place.label, nonce: Date.now() });
+    let { lat, lng } = place;
+    if (place.prediction) {
+      try {
+        const gp = place.prediction.toPlace();
+        await gp.fetchFields({ fields: ["location"] });
+        lat = gp.location.lat();
+        lng = gp.location.lng();
+      } catch {
+        setSearchState("error");
+        return;
+      }
+      placesTokenRef.current = null; // nieuwe zoeksessie
+    }
+    setMapFocus({ lat, lng, zoom: 17, marker: true, label: place.label, nonce: Date.now() });
   }
   function clearSearch() {
     setSearchQuery("");
@@ -740,7 +844,6 @@ export default function RollyGo() {
   // Bij het aantikken van een pin: adres opzoeken en (eenmalig) locatie vragen.
   useEffect(() => {
     if (!selectedPin) return;
-    if (locStatus === "idle") requestLocation();
     const id = selectedPin.id;
     if (pinAddresses[id] !== undefined) return;
     let cancelled = false;
@@ -1097,6 +1200,15 @@ export default function RollyGo() {
                 </button>
               )}
             </div>
+            {mapFocus && mapFocus.marker && !searchOpen && (
+              <button
+                onClick={() => applyTestLocation({ lat: mapFocus.lat, lng: mapFocus.lng }, false)}
+                className="mt-2 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm pointer-events-auto flex items-center gap-1.5"
+                style={{ background: C.card, border: `1px solid ${C.line}`, color: C.ink }}
+              >
+                <Navigation size={12} /> Gebruik als mijn locatie
+              </button>
+            )}
             {searchOpen && searchQuery.trim().length >= 3 && (searchState === "done" || searchState === "error") && (
               <div className="mt-2 rounded-2xl shadow-sm overflow-hidden pointer-events-auto" style={{ background: C.card, border: `1px solid ${C.line}` }}>
                 {searchState === "error" ? (
@@ -1164,6 +1276,13 @@ export default function RollyGo() {
               role="status"
             >
               {locMsg}
+              <button
+                onClick={() => applyTestLocation()}
+                className="mt-2 block w-full rounded-full py-2 text-sm font-semibold"
+                style={{ background: C.ink, color: C.paper }}
+              >
+                Gebruik testlocatie (Rotterdam centrum)
+              </button>
             </div>
           )}
           <button
@@ -1236,17 +1355,16 @@ export default function RollyGo() {
                           <div style={{ ...mono, fontSize: 11, color: C.inkSoft }}>
                             {selectedPin.position.lat.toFixed(5)}, {selectedPin.position.lng.toFixed(5)}
                           </div>
-                          {!userPos && locStatus === "denied" && (
-                            <div className="text-xs mt-1" style={{ color: C.rust }}>
-                              Locatietoegang geweigerd, dus de afstand is onbekend.{" "}
-                              <button onClick={requestLocation} className="underline font-medium">Opnieuw proberen</button>
+                          {!userPos && locStatus !== "loading" && (
+                            <div className="text-xs mt-1.5" style={{ color: C.inkSoft }}>
+                              Afstand onbekend.{" "}
+                              <button onClick={() => requestLocation(true)} className="underline font-medium">Mijn locatie</button>
+                              {" · "}
+                              <button onClick={() => applyTestLocation(null, false)} className="underline font-medium">Testlocatie</button>
                             </div>
                           )}
-                          {!userPos && locStatus === "unavailable" && (
-                            <div className="text-xs mt-1" style={{ color: C.rust }}>
-                              Je locatie is niet beschikbaar.{" "}
-                              <button onClick={requestLocation} className="underline font-medium">Opnieuw proberen</button>
-                            </div>
+                          {userPos && locIsTest && (
+                            <div className="text-xs mt-1.5" style={{ color: C.inkSoft }}>Afstand vanaf je testlocatie.</div>
                           )}
                         </div>
                       </div>
