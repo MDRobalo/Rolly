@@ -14,6 +14,21 @@ npm run dev
 
 Build: `npm run build`.
 
+## Testen
+
+- `npm run lint` — ESLint (vangt o.a. niet-bestaande variabelen en hook-fouten)
+- `npm test` — unit tests (Vitest) voor de hulpfuncties in `src/lib`
+- `npm run test:e2e` — browsertests (Playwright) voor kaart, inloggen, registreren en een volledige rit. Bouwt de app zelf en draait op de getekende kaart, zonder Google-sleutels.
+  Eerste keer: `npx playwright install chromium`.
+
+## Structuur
+
+- `src/lib/` — hulpfuncties en gegevens (validatie, formattering, afstanden, API-aanroepen, constanten)
+- `src/components/` — kaartcomponenten en kleine UI-onderdelen; `components/map/` zijn de lagen over de kaart
+- `src/views/` — schermen (rit, betaling, bonnetje, ritten, over, registreren) en de header
+- `src/RollyGo.jsx` — de hoofdcomponent met alle toestand en logica
+- `tests/unit`, `tests/e2e` — tests
+
 Stack: Vite, React 18, Tailwind CSS 4, lucide-react.
 
 ## Google-login
