@@ -57,6 +57,8 @@ test.describe("inloggen en registreren", () => {
   test("demo-login toont Mijn ritten", async ({ page }) => {
     await openApp(page);
     await demoLogin(page);
+    // na inloggen sta je direct op de kaart
+    await expect(page.getByTestId("pin").first()).toBeVisible();
     await openMenu(page);
     await expect(page.locator("button:visible", { hasText: "Mijn ritten" }).first()).toBeVisible();
   });
@@ -143,6 +145,9 @@ test.describe("tarief en reserveren", () => {
     await page.getByRole("button", { name: "Sluiten en andere wagen kiezen" }).click();
     const bar = page.getByTestId("reservation-bar");
     await expect(bar).toContainText("is voor je gereserveerd");
+    const nav = bar.getByTestId("reservation-nav");
+    await expect(nav).toHaveAttribute("href", /google\.com\/maps\/dir\/\?api=1&destination=51\.\d+,4\.\d+/);
+    await expect(nav).toHaveAttribute("target", "_blank");
     await bar.getByRole("button", { name: "Annuleren" }).click();
     await expect(bar).toHaveCount(0);
   });

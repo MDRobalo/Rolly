@@ -3,7 +3,7 @@ import { GoogleMapCanvas } from "./components/GoogleMapCanvas.jsx";
 import { decodeJwt, fetchAddress, reverseGeocode, searchPlaces } from "./lib/api.js";
 import { MAP_CENTER, NEARBY_RADIUS, PINS, TYPES, ageOverlapsBand } from "./lib/constants.js";
 import { calcCost } from "./lib/format.js";
-import { distanceMeters } from "./lib/geo.js";
+import { distanceMeters, mapsDirectionsUrl } from "./lib/geo.js";
 import { generateIBAN } from "./lib/iban.js";
 import { C, GLOBAL_STYLE, body } from "./lib/theme.js";
 import { isValidEmail, isValidPassword, isValidPhone, isValidPostcode } from "./lib/validation.js";
@@ -449,6 +449,7 @@ export default function RollyGo() {
     if (account && account.email.trim().toLowerCase() === info.email.toLowerCase()) {
       setIsLoggedIn(true);
       setLoginError("");
+      goMap();
       return;
     }
     // Nieuwe klant: gegevens van Google overnemen, rest nog invullen + iDEAL-verificatie
@@ -502,6 +503,7 @@ export default function RollyGo() {
     setLoginForm({ email: "", password: "" });
     setLoginError("");
     setLoginTouched(false);
+    goMap(); // na inloggen direct naar de kaart
   }
   function logout() {
     if (synced) backendLogout();
@@ -534,6 +536,7 @@ export default function RollyGo() {
     setLoginForm({ email: "", password: "" });
     setLoginError("");
     setLoginTouched(false);
+    goMap();
   }
 
   function openLogin() {
@@ -626,6 +629,7 @@ export default function RollyGo() {
             typeName={reservation ? TYPES[reservation.type].name : ""}
             openSheet={() => openSheet(PINS.find((p) => p.id === reservation.pinId))}
             cancelReservation={cancelReservation}
+            navUrl={reservation ? mapsDirectionsUrl(PINS.find((p) => p.id === reservation.pinId), userPos) : ""}
           />
 
           {/* bottom sheet */}

@@ -1,8 +1,8 @@
-import { Clock } from "lucide-react";
+import { Clock, Navigation } from "lucide-react";
 import { formatDuration } from "../../lib/format.js";
 import { C, mono } from "../../lib/theme.js";
 
-export function ReservationBar({ reservation, reserveLeft, typeName, openSheet, cancelReservation }) {
+export function ReservationBar({ reservation, reserveLeft, typeName, openSheet, cancelReservation, navUrl }) {
   if (!reservation) return null;
   return (
     <div
@@ -15,7 +15,19 @@ export function ReservationBar({ reservation, reserveLeft, typeName, openSheet, 
         <Clock size={15} /> {typeName} is voor je gereserveerd
         <span className="ml-auto" style={mono}>{formatDuration(reserveLeft)}</span>
       </div>
-      <div className="flex gap-2 mt-2.5">
+      {navUrl && (
+        <a
+          href={navUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="reservation-nav"
+          className="mt-2.5 w-full inline-flex items-center justify-center gap-2 rounded-full py-1.5 text-sm font-semibold"
+          style={{ background: C.amber, color: C.ink }}
+        >
+          <Navigation size={14} /> Navigeer naar de wagen
+        </a>
+      )}
+      <div className="flex gap-2 mt-2">
         <button onClick={openSheet} className="flex-1 rounded-full py-1.5 text-sm font-semibold" style={{ background: C.paper, color: C.ink }}>
           Ontgrendel
         </button>
