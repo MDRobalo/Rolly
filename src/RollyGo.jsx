@@ -1200,7 +1200,7 @@ export default function RollyGo() {
                 </button>
               )}
             </div>
-            {mapFocus && mapFocus.marker && !searchOpen && (
+            {mapFocus && mapFocus.marker && !searchOpen && !(userPos && locIsTest && userPos.lat === mapFocus.lat && userPos.lng === mapFocus.lng) && (
               <button
                 onClick={() => applyTestLocation({ lat: mapFocus.lat, lng: mapFocus.lng }, false)}
                 className="mt-2 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm pointer-events-auto flex items-center gap-1.5"
