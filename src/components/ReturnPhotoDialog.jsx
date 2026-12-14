@@ -2,17 +2,22 @@ import { useEffect, useState } from "react";
 import { Camera, Lock } from "lucide-react";
 import { Modal } from "./Modal.jsx";
 import { C } from "../lib/theme.js";
+import { shrinkImage } from "../lib/image.js";
 
 // Voor het beëindigen van de rit: een foto van de geparkeerde wagen is verplicht.
 export function ReturnPhotoDialog({ typeName, onCancel, onConfirm }) {
   const [file, setFile] = useState(null);
-  const [url, setUrl] = useState(null);
+  const [url, setUrl] = useState(null); // verkleinde foto als data-URL
+  const [error, setError] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
+    setError("");
     if (!file) { setUrl(null); return; }
-    const u = URL.createObjectURL(file);
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
+    shrinkImage(file)
+      .then((u) => { if (!cancelled) setUrl(u); })
+      .catch(() => { if (!cancelled) { setUrl(null); setError("Deze foto kan niet worden gelezen. Kies een JPEG- of PNG-foto."); } });
+    return () => { cancelled = true; };
   }, [file]);
 
   return (
@@ -40,6 +45,8 @@ export function ReturnPhotoDialog({ typeName, onCancel, onConfirm }) {
           onChange={(e) => setFile(e.target.files && e.target.files[0] ? e.target.files[0] : null)}
         />
       </label>
+
+      {error && <p className="text-xs mb-2.5" style={{ color: C.rust }} role="alert">{error}</p>}
 
       <button
         onClick={() => onConfirm(url)}

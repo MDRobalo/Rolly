@@ -12,7 +12,8 @@ function App() {
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
-  return hash === "#rental" ? <Rolly /> : <RollyGo />;
+  const forced = window.__ROLLY_APP; // gezet in de losse prototype-build
+  return forced === "rental" || hash === "#rental" ? <Rolly /> : <RollyGo />;
 }
 
 // Installeerbaar maken: service worker alleen in de echte (productie)build en niet tijdens geautomatiseerde tests.

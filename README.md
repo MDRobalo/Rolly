@@ -62,3 +62,26 @@ Optional: set `GOOGLE_MAPS_API_KEY` in `src/RollyGo.jsx` to use Google Maps inst
 ## Nog niet gebouwd (vereist een backend of externe partijen)
 
 Echte accounts en tokenverificatie, echte betalingen (bijv. Mollie of Stripe SEPA), beheer van het wagenpark, en verzekering en juridische afspraken.
+
+
+## Backend (map `server/`)
+
+Een kleine API met Node 22 (ingebouwde SQLite, geen native pakketten):
+
+- Inloggen alleen via Google: de server controleert het ID-token (handtekening, vervaltijd en of het voor ons Client ID is) en geeft een eigen sessietoken (30 dagen, alleen de hash staat in de database).
+- Ritten (met verplichte foto), meldingen (foto optioneel) en foto's zijn alleen zichtbaar voor de eigenaar.
+- Foto's worden gecontroleerd op echt JPEG/PNG/WebP (aan de bytes, niet aan de opgegeven naam) en maximaal 2 MB. De app verkleint foto's vooraf tot 1280 px.
+- Verzoeken zijn beperkt per IP, en CORS staat alleen de ingestelde sites toe.
+
+Starten:
+
+```bash
+GOOGLE_CLIENT_ID=<jouw client id> npm run server          # poort 8787, database rolly.db
+# optioneel: PORT, DB_FILE, ALLOWED_ORIGINS="https://mdrobalo.github.io,http://localhost:5173"
+```
+
+Koppelen aan de app: zet `VITE_API_URL` (bijvoorbeeld `http://localhost:8787` of de URL waar de server draait) in `.env`, of als repository variable voor de Pages-build. Zonder `VITE_API_URL` blijft de app in demo-modus en staat alles alleen op het apparaat; dat staat ook zo bij "Mijn ritten".
+
+Hosten: de `Dockerfile` werkt op elke container-host (Fly.io, Render, Railway of een eigen server). Koppel een blijvende schijf aan `/data`, anders verdwijnt de database bij een herstart. GitHub Pages kan alleen statische bestanden dienen, dus de server moet ergens anders draaien.
+
+Wat de server **niet** doet: echte betalingen en incasso, wachtwoord-accounts (de wachtwoordvelden in de app blijven demo), en een beheerscherm voor meldingen. Meldingen staan nu in de database en moeten door iemand uitgelezen worden.

@@ -3,7 +3,7 @@ import { Eyebrow } from "../components/ui.jsx";
 import { formatDate, formatDuration, maskIBAN } from "../lib/format.js";
 import { C, display, mono } from "../lib/theme.js";
 
-export function TripsView({ reports = [], trips, showAllTrips, setShowAllTrips, account, isLoggedIn, openLogin, openSignup, goMap }) {
+export function TripsView({ synced = false, reports = [], trips, showAllTrips, setShowAllTrips, account, isLoggedIn, openLogin, openSignup, goMap }) {
   return (
     <>
     <section className="max-w-3xl mx-auto px-5 sm:px-8 py-14 w-full">
@@ -11,7 +11,10 @@ export function TripsView({ reports = [], trips, showAllTrips, setShowAllTrips, 
         <ArrowLeft size={15} /> Terug naar de kaart
       </button>
       <Eyebrow>Overzicht</Eyebrow>
-      <h2 style={{ ...display, fontWeight: 600 }} className="text-3xl mb-10">Mijn ritten</h2>
+      <h2 style={{ ...display, fontWeight: 600 }} className="text-3xl mb-2">Mijn ritten</h2>
+      <p className="text-xs mb-8" style={{ color: C.inkSoft }} data-testid="sync-status">
+        {synced ? "Je ritten en meldingen worden veilig op de server bewaard." : "Demo-modus: je ritten en meldingen staan alleen op dit apparaat."}
+      </p>
 
       {!isLoggedIn ? (
         <div className="rounded-2xl p-10 text-center" style={{ background: C.card, border: `1px dashed ${C.line}` }}>

@@ -19,6 +19,7 @@ import { ReservationBar } from "./components/map/ReservationBar.jsx";
 import { HelpDialog } from "./components/HelpDialog.jsx";
 import { ReturnPhotoDialog } from "./components/ReturnPhotoDialog.jsx";
 import { RESERVE_SECONDS } from "./lib/pricing.js";
+import { backendEnabled, backendLogin, backendLogout, backendTrips, backendReports, backendSaveTrip, backendSaveReport, tripFromServer } from "./lib/backend.js";
 import { RidingView } from "./views/RidingView.jsx";
 import { PaymentView } from "./views/PaymentView.jsx";
 import { ReceiptView } from "./views/ReceiptView.jsx";
@@ -61,6 +62,8 @@ export default function RollyGo() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [reports, setReports] = useState([]);
   const [returnPhotoOpen, setReturnPhotoOpen] = useState(false);
+  const [synced, setSynced] = useState(false); // true zodra er een serversessie is
+  const [syncMsg, setSyncMsg] = useState("");
   const [lastTrip, setLastTrip] = useState(null);
   const [showAllTrips, setShowAllTrips] = useState(false);
 
@@ -288,6 +291,19 @@ export default function RollyGo() {
     return () => clearInterval(id);
   }, [reservation]);
 
+  // Meldingen: met serversessie krijgt de melding het nummer van de server.
+  async function submitReport(r) {
+    if (!synced) {
+      setReports((list) => [r, ...list]);
+      return r;
+    }
+    const res = await backendSaveReport({ category: r.category, message: r.text, context: r.context, photo: r.photo || undefined });
+    const saved = res.ok ? { ...r, id: res.id, photo: null } : r;
+    if (!res.ok) setSyncMsg("Je melding is alleen lokaal bewaard: " + (res.error || "onbekende fout"));
+    setReports((list) => [saved, ...list]);
+    return saved;
+  }
+
   function reservePin(pin) {
     setReservation({ pinId: pin.id, type: pin.type, endsAt: Date.now() + RESERVE_SECONDS * 1000 });
   }
@@ -343,6 +359,18 @@ export default function RollyGo() {
         };
         setTrips((t) => [trip, ...t]);
         setLastTrip(trip);
+        if (synced && photo) {
+          backendSaveTrip({
+            wagonType: rideActiveRide.type,
+            startedAt: rideActiveRide.startedAt,
+            endedAt: trip.endedAt,
+            costCents: Math.round(cost * 100),
+            photo,
+          }).then((r) => {
+            if (r.ok) setTrips((t) => t.map((x) => (x.code === trip.code ? { ...x, serverId: r.id } : x)));
+            else setSyncMsg("Je rit is niet op de server opgeslagen: " + (r.error || "onbekende fout"));
+          });
+        }
         setActiveRide(null);
         setElapsed(0);
         setChargeStatus("idle");
@@ -385,12 +413,39 @@ export default function RollyGo() {
       setRegisterStage("form");
     }, 1400);
   }
+  // Met backend: het Google-token wordt op de server gecontroleerd; daarna halen we ritten en meldingen op.
+  async function syncFromServer(credential) {
+    const r = await backendLogin(credential);
+    if (!r.ok) {
+      setSynced(false);
+      setSyncMsg(r.error || "Synchroniseren met de server mislukt.");
+      return;
+    }
+    setSynced(true);
+    setSyncMsg("");
+    const [t, rep] = await Promise.all([backendTrips(), backendReports()]);
+    if (t.ok) {
+      const names = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [k, v.name]));
+      setTrips((local) => {
+        const known = new Set(local.map((x) => x.serverId).filter(Boolean));
+        return [...local, ...t.trips.filter((x) => !known.has(x.id)).map((x) => tripFromServer(x, names))];
+      });
+    }
+    if (rep.ok) {
+      setReports((local) => {
+        const known = new Set(local.map((x) => x.id));
+        return [...local, ...rep.reports.filter((x) => !known.has(x.id)).map((x) => ({ id: x.id, category: x.category, context: x.context, text: x.message, at: x.created_at }))];
+      });
+    }
+  }
+
   function handleGoogleCredential(credential) {
     const info = decodeJwt(credential);
     if (!info || !info.email) {
       setLoginError("Inloggen met Google is mislukt. Probeer het opnieuw.");
       return;
     }
+    if (backendEnabled) syncFromServer(credential);
     if (account && account.email.trim().toLowerCase() === info.email.toLowerCase()) {
       setIsLoggedIn(true);
       setLoginError("");
@@ -449,6 +504,8 @@ export default function RollyGo() {
     setLoginTouched(false);
   }
   function logout() {
+    if (synced) backendLogout();
+    setSynced(false);
     setGoogleSignup(false);
     setIsLoggedIn(false);
     setLoginForm({ email: "", password: "" });
@@ -593,7 +650,7 @@ export default function RollyGo() {
 
       {/* ---------------- TRIPS ---------------- */}
       {view === "trips" && (
-        <TripsView reports={reports} trips={trips} showAllTrips={showAllTrips} setShowAllTrips={setShowAllTrips} account={account} isLoggedIn={isLoggedIn} openLogin={openLogin} openSignup={openSignup} goMap={goMap} />
+        <TripsView synced={synced} reports={reports} trips={trips} showAllTrips={showAllTrips} setShowAllTrips={setShowAllTrips} account={account} isLoggedIn={isLoggedIn} openLogin={openLogin} openSignup={openSignup} goMap={goMap} />
       )}
 
       {/* ---------------- OVER ROLLY ---------------- */}
@@ -603,6 +660,18 @@ export default function RollyGo() {
 
       {/* ---------------- REGISTER / ACCOUNT ---------------- */}
       {view === "register" && <RegisterView account={account} accountForm={accountForm} accountTouched={accountTouched} addressStatus={addressStatus} registerStage={registerStage} pendingAccount={pendingAccount} verifyBank={verifyBank} setVerifyBank={setVerifyBank} verifyStatus={verifyStatus} googleSignup={googleSignup} authIntent={authIntent} isLoggedIn={isLoggedIn} loginForm={loginForm} loginError={loginError} loginTouched={loginTouched} forgotMode={forgotMode} forgotEmail={forgotEmail} setForgotEmail={setForgotEmail} forgotSent={forgotSent} updateAccount={updateAccount} proceedToVerify={proceedToVerify} backToForm={backToForm} confirmVerification={confirmVerification} handleGoogleCredential={handleGoogleCredential} editAccount={editAccount} updateLogin={updateLogin} attemptLogin={attemptLogin} simulateLogin={simulateLogin} openLogin={openLogin} openSignup={openSignup} openForgotPassword={openForgotPassword} backToLogin={backToLogin} sendLoginLink={sendLoginLink} goMap={goMap} />}
+
+      {syncMsg && (
+        <div
+          role="status"
+          data-testid="sync-msg"
+          className="fixed left-3 right-3 bottom-3 mx-auto max-w-lg rounded-xl px-4 py-3 text-sm flex items-start justify-between gap-3"
+          style={{ background: C.ink, color: C.paper, zIndex: 60 }}
+        >
+          <span>{syncMsg}</span>
+          <button onClick={() => setSyncMsg("")} aria-label="Melding sluiten" className="underline shrink-0">Sluiten</button>
+        </div>
+      )}
 
       {/* ---------------- Dialogen ---------------- */}
       {returnPhotoOpen && activeType && (
@@ -618,7 +687,7 @@ export default function RollyGo() {
               : null
           }
           onClose={() => setHelpOpen(false)}
-          onSubmit={(r) => setReports((list) => [r, ...list])}
+          onSubmit={submitReport}
         />
       )}
     </div>

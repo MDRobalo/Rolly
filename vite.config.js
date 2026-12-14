@@ -3,5 +3,5 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({ base: "./", plugins: [react(), tailwindcss()],
-  test: { include: ["tests/unit/**/*.test.js"], environment: "node" },
+  test: { include: ["tests/unit/**/*.test.js", "tests/server/**/*.test.js"], environment: "node" },
 });

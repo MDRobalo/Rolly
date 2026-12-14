@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { X, MapPin, Navigation, Unlock, Loader2, ShieldCheck, LogIn, Clock, LifeBuoy } from "lucide-react";
 import { TYPES } from "../../lib/constants.js";
 import { estimateCosts, RESERVE_SECONDS } from "../../lib/pricing.js";
@@ -6,25 +7,36 @@ import { distanceMeters, mapsDirectionsUrl } from "../../lib/geo.js";
 import { C, display, mono } from "../../lib/theme.js";
 
 export function PinSheet({ selectedPin, userPos, locStatus, locIsTest, pinAddresses, sheetStage, unlockCode, codeSeconds, account, isLoggedIn, closeSheet, requestLocation, applyTestLocation, generateCode, confirmUnlocked, openLogin, openSignup, reservation, reserveLeft, reservePin, cancelReservation, openHelp }) {
+  useEffect(() => {
+    if (!selectedPin) return undefined;
+    // Een open dialoog (hulp, foto) gaat voor: Escape sluit eerst die.
+    const onKey = (e) => { if (e.key === "Escape" && !document.querySelector('[role="dialog"]')) closeSheet(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedPin, closeSheet]);
+
   return (
     <>
       {selectedPin && (
         <>
           <div className="absolute inset-0" style={{ background: `${C.ink}22`, zIndex: 20 }} onClick={closeSheet} />
           <div
-            className="absolute left-0 right-0 bottom-0 rounded-t-2xl p-6 max-w-lg mx-auto"
-            style={{ background: C.card, border: `1px solid ${C.line}`, borderBottom: "none", zIndex: 21 }}
+            className="absolute left-0 right-0 bottom-0 rounded-t-2xl max-w-lg mx-auto"
+            style={{ background: C.card, border: `1px solid ${C.line}`, borderBottom: "none", zIndex: 21, maxHeight: "88%", display: "flex", flexDirection: "column" }}
           >
+            {/* sluitknop blijft altijd zichtbaar rechtsboven, ook als de inhoud scrolt */}
+            <button
+              onClick={closeSheet}
+              aria-label="Sluiten en andere wagen kiezen"
+              data-testid="sheet-close"
+              className="absolute flex items-center justify-center rounded-full"
+              style={{ right: 12, top: 12, width: 36, height: 36, background: C.paperDeep, zIndex: 2 }}
+            >
+              <X size={18} style={{ color: C.ink }} />
+            </button>
+            <div className="p-6 pt-4 overflow-y-auto" style={{ minHeight: 0 }}>
             <div className="flex items-center justify-between mb-4">
               <div className="mx-auto rounded-full" style={{ width: 36, height: 4, background: C.line }} />
-              <button
-                onClick={closeSheet}
-                aria-label="Sluiten en andere wagen kiezen"
-                className="absolute right-4 top-4 flex items-center justify-center rounded-full"
-                style={{ width: 30, height: 30, background: C.paperDeep }}
-              >
-                <X size={16} style={{ color: C.inkSoft }} />
-              </button>
             </div>
 
             {sheetStage !== "code" && (
@@ -215,6 +227,7 @@ export function PinSheet({ selectedPin, userPos, locStatus, locIsTest, pinAddres
                 </button>
               </div>
             )}
+            </div>
           </div>
         </>
       )}

@@ -94,6 +94,38 @@ test.describe("rit", () => {
   });
 });
 
+test.describe("wagenvenster sluiten", () => {
+  for (const size of [{ width: 390, height: 800 }, { width: 360, height: 560 }]) {
+    test(`X rechtsboven sluit het venster (${size.width}x${size.height})`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await openApp(page);
+      await (await firstFreePin(page)).click();
+      const x = page.getByTestId("sheet-close");
+      await expect(x).toBeVisible();
+      const box = await x.boundingBox();
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+      await x.click();
+      await expect(page.getByTestId("sheet-close")).toHaveCount(0);
+    });
+  }
+
+  test("Escape sluit het wagenvenster", async ({ page }) => {
+    await openApp(page);
+    await (await firstFreePin(page)).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("sheet-close")).toHaveCount(0);
+  });
+
+  test("lange inhoud scrolt binnen het venster, de X blijft staan", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 480 });
+    await openApp(page);
+    await (await firstFreePin(page)).click();
+    await page.getByRole("button", { name: /Hulp nodig of iets melden/ }).scrollIntoViewIfNeeded();
+    await expect(page.getByTestId("sheet-close")).toBeInViewport();
+  });
+});
+
 test.describe("tarief en reserveren", () => {
   test("toont voorbeeldkosten voor een rit", async ({ page }) => {
     await openApp(page);

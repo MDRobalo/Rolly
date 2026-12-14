@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Camera, Check, LifeBuoy } from "lucide-react";
 import { Modal } from "./Modal.jsx";
 import { C, mono } from "../lib/theme.js";
+import { shrinkImage } from "../lib/image.js";
 
 const CATEGORIES = ["Schade", "Vervuild", "Slot of code werkt niet", "Anders"];
 const TIPS = [
@@ -13,13 +14,22 @@ const TIPS = [
 export function HelpDialog({ context, onClose, onSubmit }) {
   const [category, setCategory] = useState("");
   const [text, setText] = useState("");
-  const [photo, setPhoto] = useState(null);
+  const [photo, setPhoto] = useState(null); // { name, dataUrl }
+  const [photoError, setPhotoError] = useState("");
+
+  function pickPhoto(file) {
+    setPhotoError("");
+    if (!file) { setPhoto(null); return; }
+    shrinkImage(file)
+      .then((dataUrl) => setPhoto({ name: file.name, dataUrl }))
+      .catch(() => { setPhoto(null); setPhotoError("Deze foto kan niet worden gelezen."); });
+  }
   const [touched, setTouched] = useState(false);
   const [done, setDone] = useState(null);
 
   const valid = !!category && (category !== "Anders" || text.trim().length > 0);
 
-  function submit() {
+  async function submit() {
     setTouched(true);
     if (!valid) return;
     const report = {
@@ -27,11 +37,12 @@ export function HelpDialog({ context, onClose, onSubmit }) {
       category,
       text: text.trim(),
       photoName: photo ? photo.name : null,
+      photo: photo ? photo.dataUrl : null,
       context: context || null,
       at: new Date().toISOString(),
     };
-    onSubmit(report);
-    setDone(report);
+    const saved = (await onSubmit(report)) || report;
+    setDone(saved);
   }
 
   if (done) {
@@ -110,8 +121,9 @@ export function HelpDialog({ context, onClose, onSubmit }) {
       <label className="flex items-center gap-2 text-sm cursor-pointer mb-5 mt-2" style={{ color: C.inkSoft }}>
         <Camera size={16} />
         <span>{photo ? photo.name : "Foto toevoegen (optioneel)"}</span>
-        <input type="file" accept="image/*" className="sr-only" onChange={(e) => setPhoto(e.target.files && e.target.files[0] ? e.target.files[0] : null)} />
+        <input type="file" accept="image/*" className="sr-only" onChange={(e) => pickPhoto(e.target.files && e.target.files[0] ? e.target.files[0] : null)} />
       </label>
+      {photoError && <p className="text-xs mb-3" style={{ color: C.rust }} role="alert">{photoError}</p>}
 
       <button onClick={submit} className="w-full rounded-full py-3 text-sm font-semibold" style={{ background: C.ink, color: C.paper }}>
         Melding versturen
