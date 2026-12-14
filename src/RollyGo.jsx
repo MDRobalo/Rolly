@@ -287,6 +287,22 @@ async function reverseGeocode(lat, lng) {
   return doc.weergavenaam;
 }
 
+// Adres/plaats zoeken via PDOK (geeft meteen coördinaten terug).
+async function searchPlaces(query) {
+  const q = encodeURIComponent(query.trim());
+  const url = `https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q=${q}&fq=type:(adres OR weg OR woonplaats OR postcode)&rows=5&fl=id,weergavenaam,centroide_ll`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("PDOK zoeken mislukt");
+  const data = await res.json();
+  const docs = (data && data.response && data.response.docs) || [];
+  return docs
+    .map((d) => {
+      const m = /POINT\(([-\d.]+) ([-\d.]+)\)/.exec(d.centroide_ll || "");
+      return m ? { id: d.id, label: d.weergavenaam, lat: parseFloat(m[2]), lng: parseFloat(m[1]) } : null;
+    })
+    .filter(Boolean);
+}
+
 // Afstand in meters tussen twee coördinaten (haversine, hemelsbreed).
 function distanceMeters(a, b) {
   const R = 6371000;
@@ -309,8 +325,9 @@ function mapsDirectionsUrl(pin, origin) {
 /* ---------------------------------------------------------------
    Abstract map background (no external map tiles / network needed)
 --------------------------------------------------------------- */
-function MapCanvas({ pins, onPinClick, dimmed }) {
+function MapCanvas({ pins, onPinClick, dimmed, focus }) {
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  useEffect(() => { if (focus) setPan({ x: 0, y: 0 }); }, [focus]);
   const [isDragging, setIsDragging] = useState(false);
   const drag = useRef({ active: false, startX: 0, startY: 0, originX: 0, originY: 0, moved: false });
 
@@ -417,10 +434,12 @@ function MapCanvas({ pins, onPinClick, dimmed }) {
    Falls back to the abstract MapCanvas when no key is set, or when
    the script fails to load (e.g. no network access, invalid key).
 --------------------------------------------------------------- */
-function GoogleMapCanvas({ pins, onPinClick, dimmed }) {
+function GoogleMapCanvas({ pins, onPinClick, dimmed, userPos, focus }) {
   const mapDivRef = useRef(null);
   const mapObjRef = useRef(null);
   const markersRef = useRef([]);
+  const userMarkerRef = useRef(null);
+  const searchMarkerRef = useRef(null);
   const [status, setStatus] = useState(GOOGLE_MAPS_API_KEY ? "loading" : "no-key"); // no-key | loading | ready | error
 
   // Load the Google Maps script once.
@@ -456,22 +475,13 @@ function GoogleMapCanvas({ pins, onPinClick, dimmed }) {
         zoom: 15,
         disableDefaultUI: true,
         zoomControl: true,
+        zoomControlOptions: { position: g.ControlPosition.RIGHT_CENTER },
         styles: MAP_STYLE,
       });
     }
 
     markersRef.current.forEach((m) => m.setMap(null));
     markersRef.current = [];
-
-    markersRef.current.push(
-      new g.Marker({
-        position: MAP_CENTER,
-        map: mapObjRef.current,
-        clickable: false,
-        zIndex: 999,
-        icon: { path: g.SymbolPath.CIRCLE, scale: 8, fillColor: C.moss, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2 },
-      })
-    );
 
     if (pins) {
       pins.forEach((p) => {
@@ -495,8 +505,46 @@ function GoogleMapCanvas({ pins, onPinClick, dimmed }) {
     }
   }, [status, pins]);
 
+  // Eigen locatie (blauwe stip)
+  useEffect(() => {
+    if (status !== "ready" || !mapObjRef.current) return;
+    const g = window.google.maps;
+    if (!userPos) {
+      if (userMarkerRef.current) { userMarkerRef.current.setMap(null); userMarkerRef.current = null; }
+      return;
+    }
+    if (!userMarkerRef.current) {
+      userMarkerRef.current = new g.Marker({
+        map: mapObjRef.current,
+        clickable: false,
+        zIndex: 999,
+        title: "Jouw locatie",
+        icon: { path: g.SymbolPath.CIRCLE, scale: 8, fillColor: "#2F6FDE", fillOpacity: 1, strokeColor: "#fff", strokeWeight: 3 },
+      });
+    }
+    userMarkerRef.current.setPosition(userPos);
+  }, [status, userPos]);
+
+  // Kaart verplaatsen na zoeken of op "mijn locatie"
+  useEffect(() => {
+    if (status !== "ready" || !mapObjRef.current || !focus) return;
+    const g = window.google.maps;
+    mapObjRef.current.panTo({ lat: focus.lat, lng: focus.lng });
+    mapObjRef.current.setZoom(focus.zoom || 16);
+    if (searchMarkerRef.current) { searchMarkerRef.current.setMap(null); searchMarkerRef.current = null; }
+    if (focus.marker) {
+      searchMarkerRef.current = new g.Marker({
+        position: { lat: focus.lat, lng: focus.lng },
+        map: mapObjRef.current,
+        clickable: false,
+        title: focus.label || "Gezocht adres",
+        zIndex: 998,
+      });
+    }
+  }, [status, focus]);
+
   if (status === "no-key" || status === "error") {
-    return <MapCanvas pins={pins} onPinClick={onPinClick} dimmed={dimmed} />;
+    return <MapCanvas pins={pins} onPinClick={onPinClick} dimmed={dimmed} focus={focus} />;
   }
 
   return (
@@ -522,6 +570,11 @@ export default function RollyGo() {
   const [selectedPin, setSelectedPin] = useState(null);
   const [userPos, setUserPos] = useState(null); // { lat, lng } | null
   const [locStatus, setLocStatus] = useState("idle"); // idle | loading | ok | denied | unavailable
+  const [mapFocus, setMapFocus] = useState(null); // { lat, lng, zoom, marker, label, nonce }
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchState, setSearchState] = useState("idle"); // idle | loading | done | error
+  const [searchOpen, setSearchOpen] = useState(false);
   const [pinAddresses, setPinAddresses] = useState({}); // pinId -> adres | null (niet gevonden)
   const [sheetStage, setSheetStage] = useState("details"); // details | generating | code
   const [unlockCode, setUnlockCode] = useState(null);
@@ -613,7 +666,7 @@ export default function RollyGo() {
     setUnlockCode(null);
   }
 
-  function requestLocation() {
+  function requestLocation(focusAfter = false) {
     if (!navigator.geolocation) {
       setLocStatus("unavailable");
       return;
@@ -621,12 +674,41 @@ export default function RollyGo() {
     setLocStatus("loading");
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setUserPos({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setUserPos(here);
         setLocStatus("ok");
+        if (focusAfter === true) setMapFocus({ ...here, zoom: 16, marker: false, nonce: Date.now() });
       },
       (err) => setLocStatus(err && err.code === 1 ? "denied" : "unavailable"),
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
     );
+  }
+
+  // Zoekbalk: adres of plaats zoeken (met korte vertraging tijdens het typen).
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 3) { setSearchResults([]); setSearchState("idle"); return; }
+    setSearchState("loading");
+    let cancelled = false;
+    const t = setTimeout(() => {
+      searchPlaces(q)
+        .then((r) => { if (!cancelled) { setSearchResults(r); setSearchState("done"); } })
+        .catch(() => { if (!cancelled) { setSearchResults([]); setSearchState("error"); } });
+    }, 350);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [searchQuery]);
+
+  function pickPlace(place) {
+    setSearchQuery(place.label);
+    setSearchOpen(false);
+    setSelectedPin(null);
+    setMapFocus({ lat: place.lat, lng: place.lng, zoom: 17, marker: true, label: place.label, nonce: Date.now() });
+  }
+  function clearSearch() {
+    setSearchQuery("");
+    setSearchResults([]);
+    setSearchState("idle");
+    setMapFocus((f) => (f ? { ...f, marker: false, nonce: Date.now() } : f));
   }
 
   // Bij het aantikken van een pin: adres opzoeken en (eenmalig) locatie vragen.
@@ -961,15 +1043,55 @@ export default function RollyGo() {
       {view === "map" && (
         <div className="relative flex-1" style={{ height: "calc(100vh - 64px)" }}>
           <div className="absolute inset-0" style={{ zIndex: 0 }}>
-            <GoogleMapCanvas pins={filteredPins} onPinClick={openSheet} />
+            <GoogleMapCanvas pins={filteredPins} onPinClick={openSheet} userPos={userPos} focus={mapFocus} />
           </div>
 
           {/* search bar overlay */}
           <div className="absolute top-4 left-4 right-4 sm:left-8 sm:right-auto sm:w-96 pointer-events-none" style={{ zIndex: 10 }}>
             <div className="flex items-center gap-2 rounded-full px-4 py-3 shadow-sm pointer-events-auto" style={{ background: C.card, border: `1px solid ${C.line}` }}>
               <Search size={16} style={{ color: C.moss }} />
-              <span className="text-sm" style={{ color: C.inkSoft }}>Zoek een kinderwagen in de buurt…</span>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => { setSearchQuery(e.target.value); setSearchOpen(true); }}
+                onFocus={() => setSearchOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && searchResults[0]) pickPlace(searchResults[0]);
+                  if (e.key === "Escape") setSearchOpen(false);
+                }}
+                placeholder="Zoek een adres of plaats…"
+                aria-label="Zoek een adres of plaats"
+                className="flex-1 min-w-0 bg-transparent outline-none text-sm"
+                style={{ color: C.ink }}
+              />
+              {searchState === "loading" && <Loader2 size={14} className="animate-spin" style={{ color: C.inkSoft }} />}
+              {searchQuery && (
+                <button onClick={clearSearch} aria-label="Zoekopdracht wissen" className="flex items-center justify-center">
+                  <X size={15} style={{ color: C.inkSoft }} />
+                </button>
+              )}
             </div>
+            {searchOpen && searchQuery.trim().length >= 3 && (searchState === "done" || searchState === "error") && (
+              <div className="mt-2 rounded-2xl shadow-sm overflow-hidden pointer-events-auto" style={{ background: C.card, border: `1px solid ${C.line}` }}>
+                {searchState === "error" ? (
+                  <div className="px-4 py-3 text-sm" style={{ color: C.rust }}>Zoeken lukt nu niet. Probeer het later opnieuw.</div>
+                ) : searchResults.length === 0 ? (
+                  <div className="px-4 py-3 text-sm" style={{ color: C.inkSoft }}>Geen adres gevonden.</div>
+                ) : (
+                  searchResults.map((r) => (
+                    <button
+                      key={r.id}
+                      onClick={() => pickPlace(r)}
+                      className="w-full text-left px-4 py-2.5 text-sm flex items-start gap-2"
+                      style={{ borderBottom: `1px solid ${C.line}` }}
+                    >
+                      <MapPin size={14} className="mt-0.5 shrink-0" style={{ color: C.moss }} />
+                      <span>{r.label}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
           </div>
 
           {/* age filter — vertical column on the left, out of the way of the pins */}
@@ -1012,8 +1134,8 @@ export default function RollyGo() {
           <button
             className="absolute rounded-full flex items-center justify-center shadow-sm"
             style={{ bottom: 24, right: 20, width: 44, height: 44, background: C.card, border: `1px solid ${C.line}`, zIndex: 10 }}
-            aria-label="Mijn locatie"
-            onClick={requestLocation}
+            aria-label="Ga naar mijn huidige locatie"
+            onClick={() => requestLocation(true)}
           >
             <Navigation size={18} style={{ color: C.ink }} />
           </button>
