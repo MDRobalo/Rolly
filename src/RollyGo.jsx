@@ -1368,7 +1368,7 @@ export default function RollyGo() {
           {nearbyOpen && !selectedPin && !locMsg && !pickMode && (
             <div
               className="absolute left-4 right-4 sm:left-8 sm:right-auto sm:w-96 rounded-2xl p-3.5 shadow-sm"
-              style={{ bottom: 76, background: C.card, border: `1px solid ${C.line}`, zIndex: 11 }}
+              style={{ bottom: 146, background: C.card, border: `1px solid ${C.line}`, zIndex: 11 }}
               role="status"
             >
               <button
@@ -1436,7 +1436,7 @@ export default function RollyGo() {
           {pickMode && (
             <div
               className="absolute left-4 right-4 sm:left-8 sm:right-auto sm:w-96 rounded-2xl px-4 py-3 shadow-sm flex items-center justify-between gap-3"
-              style={{ bottom: 76, background: C.ink, color: C.paper, zIndex: 12 }}
+              style={{ bottom: 146, background: C.ink, color: C.paper, zIndex: 12 }}
               role="status"
             >
               <span className="text-sm">Tik op de kaart om je locatie te zetten.</span>
