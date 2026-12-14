@@ -142,6 +142,7 @@ function GoogleButton({ onCredential, label = "signin_with" }) {
 }
 
 const MAP_CENTER = { lat: 51.9230, lng: 4.4800 }; // Rotterdam centrum (Binnenrotte/Markthal) — vervang door de echte servicelocatie
+const NEARBY_RADIUS = 1500; // meters: wagens binnen deze afstand tellen als "in de buurt"
 const MAP_STYLE = [
   { elementType: "geometry", stylers: [{ color: "#EFF3EC" }] },
   { elementType: "labels.text.fill", stylers: [{ color: "#4C5A50" }] },
@@ -596,8 +597,17 @@ function GoogleMapCanvas({ pins, onPinClick, dimmed, userPos, focus }) {
   useEffect(() => {
     if (status !== "ready" || !mapObjRef.current || !focus) return;
     const g = window.google.maps;
-    mapObjRef.current.panTo({ lat: focus.lat, lng: focus.lng });
-    mapObjRef.current.setZoom(focus.zoom || 16);
+    const map = mapObjRef.current;
+    if (focus.points && focus.points.length > 0) {
+      const bounds = new g.LatLngBounds();
+      bounds.extend({ lat: focus.lat, lng: focus.lng });
+      focus.points.forEach((pt) => bounds.extend(pt));
+      map.fitBounds(bounds, { top: 110, right: 70, bottom: 190, left: 70 });
+      g.event.addListenerOnce(map, "idle", () => { if (map.getZoom() > 17) map.setZoom(17); });
+    } else {
+      map.panTo({ lat: focus.lat, lng: focus.lng });
+      map.setZoom(focus.zoom || 16);
+    }
     if (searchMarkerRef.current) { searchMarkerRef.current.setMap(null); searchMarkerRef.current = null; }
     if (focus.marker) {
       searchMarkerRef.current = new g.Marker({
@@ -726,6 +736,14 @@ export default function RollyGo() {
   const liveCost = activeType ? calcCost(activeType, elapsed) : 0;
   const filteredPins = PINS.filter((p) => ageFilter === "all" || ageOverlapsBand(TYPES[p.type].age, ageFilter));
 
+  // Kaart naar een positie en meteen de beschikbare wagens in de buurt in beeld brengen.
+  function focusAround(here) {
+    const near = filteredPins
+      .filter((p) => !p.busy && distanceMeters(here, p.position) <= NEARBY_RADIUS)
+      .map((p) => p.position);
+    setMapFocus({ lat: here.lat, lng: here.lng, zoom: 16, points: near, marker: false, nonce: Date.now() });
+  }
+
   function openSheet(pin) {
     setSelectedPin(pin);
     setSheetStage("details");
@@ -741,7 +759,7 @@ export default function RollyGo() {
     setLocMsg("");
     // Bekende positie: meteen erheen, daarna eventueel verversen.
     if (focusAfter === true && userPos) {
-      setMapFocus({ ...userPos, zoom: 16, marker: false, nonce: Date.now() });
+      focusAround(userPos);
     }
     if (!navigator.geolocation) {
       setLocStatus("unavailable");
@@ -755,7 +773,7 @@ export default function RollyGo() {
         setUserPos(here);
         setLocStatus("ok");
         setLocIsTest(false);
-        if (focusAfter === true) setMapFocus({ ...here, zoom: 16, marker: false, nonce: Date.now() });
+        if (focusAfter === true) focusAround(here);
       },
       (err) => {
         const code = err && err.code;
@@ -781,7 +799,7 @@ export default function RollyGo() {
     setLocStatus("ok");
     setLocIsTest(true);
     setLocMsg("");
-    if (refocus) setMapFocus({ ...here, zoom: 16, marker: false, nonce: Date.now() });
+    if (refocus) focusAround(here);
   }
 
   // Locatiemelding verdwijnt vanzelf.
@@ -1082,6 +1100,12 @@ export default function RollyGo() {
     setView("map");
   }
 
+  const availablePins = filteredPins.filter((p) => !p.busy);
+  const nearestInfo = userPos && availablePins.length
+    ? availablePins.map((p) => ({ pin: p, d: distanceMeters(userPos, p.position) })).sort((a, b) => a.d - b.d)[0]
+    : null;
+  const nearbyCount = userPos ? availablePins.filter((p) => distanceMeters(userPos, p.position) <= NEARBY_RADIUS).length : 0;
+
   return (
     <div style={{ ...body, background: C.paper, color: C.ink, minHeight: "100vh" }} className="flex flex-col">
       <style>{GLOBAL_STYLE}</style>
@@ -1297,6 +1321,49 @@ export default function RollyGo() {
               <Navigation size={18} style={{ color: userPos ? "#2F6FDE" : C.ink }} />
             )}
           </button>
+
+          {/* wagens in de buurt: kort overzicht met navigatie naar de dichtstbijzijnde */}
+          {userPos && !selectedPin && !locMsg && (
+            <div
+              className="absolute left-4 right-4 sm:left-8 sm:right-auto sm:w-96 rounded-2xl p-3.5 shadow-sm"
+              style={{ bottom: 118, background: C.card, border: `1px solid ${C.line}`, zIndex: 11 }}
+              role="status"
+            >
+              {nearestInfo ? (
+                <>
+                  <div className="text-sm font-medium">
+                    {nearestInfo.d <= NEARBY_RADIUS
+                      ? `${nearbyCount} ${nearbyCount === 1 ? "wagen" : "wagens"} in de buurt`
+                      : `Geen wagens binnen ${formatDistanceM(NEARBY_RADIUS)}`}
+                  </div>
+                  <div className="text-xs mt-0.5 mb-3" style={{ color: C.inkSoft }}>
+                    Dichtstbijzijnde: {TYPES[nearestInfo.pin.type].name} · {formatDistanceM(nearestInfo.d)}
+                    {locIsTest ? " (vanaf testlocatie)" : ""}
+                  </div>
+                  <div className="flex gap-2">
+                    <a
+                      href={mapsDirectionsUrl(nearestInfo.pin, userPos)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-2 text-sm font-semibold"
+                      style={{ background: C.ink, color: C.paper }}
+                    >
+                      <Navigation size={14} /> Navigeer naar wagen
+                    </a>
+                    <button
+                      onClick={() => openSheet(nearestInfo.pin)}
+                      className="rounded-full px-4 py-2 text-sm font-semibold"
+                      style={{ border: `1px solid ${C.ink}`, color: C.ink }}
+                    >
+                      Bekijk
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="text-sm" style={{ color: C.inkSoft }}>Geen beschikbare wagens voor deze leeftijd.</div>
+              )}
+            </div>
+          )}
 
           {/* legend chip */}
           <div
