@@ -276,6 +276,36 @@ async function fetchAddress(postcode, houseNumber) {
   return { street: doc.straatnaam || "", city: doc.woonplaatsnaam || "" };
 }
 
+// Reverse geocoding (coordinates -> adres) via PDOK, ook gratis en zonder key.
+async function reverseGeocode(lat, lng) {
+  const url = `https://api.pdok.nl/bzk/locatieserver/search/v3_1/reverse?lat=${lat}&lon=${lng}&type=adres&rows=1&fl=weergavenaam`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("PDOK reverse mislukt");
+  const data = await res.json();
+  const doc = data && data.response && data.response.docs && data.response.docs[0];
+  if (!doc || !doc.weergavenaam) throw new Error("Geen adres gevonden");
+  return doc.weergavenaam;
+}
+
+// Afstand in meters tussen twee coördinaten (haversine, hemelsbreed).
+function distanceMeters(a, b) {
+  const R = 6371000;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function formatDistanceM(m) {
+  if (m < 1000) return `${Math.round(m / 10) * 10 || 10} m`;
+  return `${(m / 1000).toFixed(1).replace(".", ",")} km`;
+}
+function mapsDirectionsUrl(pin, origin) {
+  const dest = `${pin.position.lat},${pin.position.lng}`;
+  const o = origin ? `&origin=${origin.lat},${origin.lng}` : "";
+  return `https://www.google.com/maps/dir/?api=1&destination=${dest}${o}&travelmode=walking`;
+}
+
 /* ---------------------------------------------------------------
    Abstract map background (no external map tiles / network needed)
 --------------------------------------------------------------- */
@@ -289,14 +319,19 @@ function MapCanvas({ pins, onPinClick, dimmed }) {
 
   function handlePointerDown(e) {
     drag.current = { active: true, startX: e.clientX, startY: e.clientY, originX: pan.x, originY: pan.y, moved: false };
-    setIsDragging(true);
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    // Pointer capture pas bij echt slepen (zie handlePointerMove); anders slokt de
+    // kaart de klik op en kun je pins niet meer aantikken.
   }
   function handlePointerMove(e) {
     if (!drag.current.active) return;
     const dx = e.clientX - drag.current.startX;
     const dy = e.clientY - drag.current.startY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) drag.current.moved = true;
+    if (!drag.current.moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
+      drag.current.moved = true;
+      setIsDragging(true);
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    }
+    if (!drag.current.moved) return;
     setPan({ x: clamp(drag.current.originX + dx), y: clamp(drag.current.originY + dy) });
   }
   function endDrag() {
@@ -485,6 +520,9 @@ export default function RollyGo() {
   const [navOpen, setNavOpen] = useState(false);
 
   const [selectedPin, setSelectedPin] = useState(null);
+  const [userPos, setUserPos] = useState(null); // { lat, lng } | null
+  const [locStatus, setLocStatus] = useState("idle"); // idle | loading | ok | denied | unavailable
+  const [pinAddresses, setPinAddresses] = useState({}); // pinId -> adres | null (niet gevonden)
   const [sheetStage, setSheetStage] = useState("details"); // details | generating | code
   const [unlockCode, setUnlockCode] = useState(null);
   const [codeSeconds, setCodeSeconds] = useState(0);
@@ -574,6 +612,36 @@ export default function RollyGo() {
     setSheetStage("details");
     setUnlockCode(null);
   }
+
+  function requestLocation() {
+    if (!navigator.geolocation) {
+      setLocStatus("unavailable");
+      return;
+    }
+    setLocStatus("loading");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserPos({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setLocStatus("ok");
+      },
+      (err) => setLocStatus(err && err.code === 1 ? "denied" : "unavailable"),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+    );
+  }
+
+  // Bij het aantikken van een pin: adres opzoeken en (eenmalig) locatie vragen.
+  useEffect(() => {
+    if (!selectedPin) return;
+    if (locStatus === "idle") requestLocation();
+    const id = selectedPin.id;
+    if (pinAddresses[id] !== undefined) return;
+    let cancelled = false;
+    reverseGeocode(selectedPin.position.lat, selectedPin.position.lng)
+      .then((addr) => !cancelled && setPinAddresses((m) => ({ ...m, [id]: addr })))
+      .catch(() => !cancelled && setPinAddresses((m) => ({ ...m, [id]: null })));
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPin && selectedPin.id]);
 
   function generateCode() {
     if (!selectedPin) return;
@@ -945,6 +1013,7 @@ export default function RollyGo() {
             className="absolute rounded-full flex items-center justify-center shadow-sm"
             style={{ bottom: 24, right: 20, width: 44, height: 44, background: C.card, border: `1px solid ${C.line}`, zIndex: 10 }}
             aria-label="Mijn locatie"
+            onClick={requestLocation}
           >
             <Navigation size={18} style={{ color: C.ink }} />
           </button>
@@ -986,10 +1055,50 @@ export default function RollyGo() {
                     <div className="flex items-center justify-between mb-1">
                       <h3 style={{ ...display, fontWeight: 600 }} className="text-2xl">{TYPES[selectedPin.type].name}</h3>
                       <span className="flex items-center gap-1 text-sm" style={{ color: C.inkSoft }}>
-                        <MapPin size={14} /> {selectedPin.distance} m
+                        <MapPin size={14} />
+                        {userPos
+                          ? formatDistanceM(distanceMeters(userPos, selectedPin.position))
+                          : locStatus === "loading" ? "…" : "–"}
                       </span>
                     </div>
-                    <div className="text-sm mb-5" style={{ color: C.inkSoft }}>{TYPES[selectedPin.type].age}</div>
+                    <div className="text-sm mb-3" style={{ color: C.inkSoft }}>{TYPES[selectedPin.type].age}</div>
+
+                    <div className="rounded-xl p-4 mb-5 text-sm" style={{ background: C.paperDeep }}>
+                      <div className="flex items-start gap-2">
+                        <MapPin size={15} className="mt-0.5 shrink-0" style={{ color: C.moss }} />
+                        <div className="min-w-0">
+                          <div className="font-medium">
+                            {pinAddresses[selectedPin.id] === undefined
+                              ? "Adres opzoeken…"
+                              : pinAddresses[selectedPin.id] || "Adres niet beschikbaar"}
+                          </div>
+                          <div style={{ ...mono, fontSize: 11, color: C.inkSoft }}>
+                            {selectedPin.position.lat.toFixed(5)}, {selectedPin.position.lng.toFixed(5)}
+                          </div>
+                          {!userPos && locStatus === "denied" && (
+                            <div className="text-xs mt-1" style={{ color: C.rust }}>
+                              Locatietoegang geweigerd, dus de afstand is onbekend.{" "}
+                              <button onClick={requestLocation} className="underline font-medium">Opnieuw proberen</button>
+                            </div>
+                          )}
+                          {!userPos && locStatus === "unavailable" && (
+                            <div className="text-xs mt-1" style={{ color: C.rust }}>
+                              Je locatie is niet beschikbaar.{" "}
+                              <button onClick={requestLocation} className="underline font-medium">Opnieuw proberen</button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <a
+                        href={mapsDirectionsUrl(selectedPin, userPos)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-full py-2.5 text-sm font-semibold"
+                        style={{ background: C.card, color: C.ink, border: `1px solid ${C.ink}` }}
+                      >
+                        <Navigation size={15} /> Navigeer via Google Maps
+                      </a>
+                    </div>
 
                     <div className="rounded-xl p-4 mb-5 flex items-center justify-between" style={{ background: C.paperDeep }}>
                       <div className="text-sm">
