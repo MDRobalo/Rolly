@@ -502,11 +502,15 @@ function MapCanvas({ pins, onPinClick, dimmed, focus }) {
    Falls back to the abstract MapCanvas when no key is set, or when
    the script fails to load (e.g. no network access, invalid key).
 --------------------------------------------------------------- */
-function GoogleMapCanvas({ pins, onPinClick, dimmed, userPos, focus }) {
+function GoogleMapCanvas({ pins, onPinClick, dimmed, userPos, focus, pickMode, onPickLocation, userDraggable, onUserDrag }) {
   const mapDivRef = useRef(null);
   const mapObjRef = useRef(null);
   const markersRef = useRef([]);
   const userMarkerRef = useRef(null);
+  const onPickRef = useRef(onPickLocation);
+  onPickRef.current = onPickLocation;
+  const onDragRef = useRef(onUserDrag);
+  onDragRef.current = onUserDrag;
   const searchMarkerRef = useRef(null);
   const [status, setStatus] = useState(GOOGLE_MAPS_API_KEY ? "loading" : "no-key"); // no-key | loading | ready | error
 
@@ -589,9 +593,25 @@ function GoogleMapCanvas({ pins, onPinClick, dimmed, userPos, focus }) {
         title: "Jouw locatie",
         icon: { path: g.SymbolPath.CIRCLE, scale: 8, fillColor: "#2F6FDE", fillOpacity: 1, strokeColor: "#fff", strokeWeight: 3 },
       });
+      userMarkerRef.current.addListener("dragend", (e) => {
+        if (onDragRef.current && e.latLng) onDragRef.current({ lat: e.latLng.lat(), lng: e.latLng.lng() });
+      });
     }
     userMarkerRef.current.setPosition(userPos);
-  }, [status, userPos]);
+    userMarkerRef.current.setOptions({ draggable: !!userDraggable, clickable: !!userDraggable, cursor: userDraggable ? "grab" : undefined });
+  }, [status, userPos, userDraggable]);
+
+  // "Kies locatie op de kaart": tik op de kaart om je locatie daar te zetten.
+  useEffect(() => {
+    if (status !== "ready" || !mapObjRef.current) return;
+    const map = mapObjRef.current;
+    map.setOptions({ draggableCursor: pickMode ? "crosshair" : null });
+    if (!pickMode) return;
+    const l = map.addListener("click", (e) => {
+      if (e.latLng && onPickRef.current) onPickRef.current({ lat: e.latLng.lat(), lng: e.latLng.lng() });
+    });
+    return () => l.remove();
+  }, [status, pickMode]);
 
   // Kaart verplaatsen na zoeken of op "mijn locatie"
   useEffect(() => {
@@ -652,6 +672,8 @@ export default function RollyGo() {
   const [searchResults, setSearchResults] = useState([]);
   const [searchState, setSearchState] = useState("idle"); // idle | loading | done | error
   const [searchOpen, setSearchOpen] = useState(false);
+  const [pickMode, setPickMode] = useState(false); // tik op de kaart om je locatie te zetten
+  const [nearbyOpen, setNearbyOpen] = useState(false); // kaartje met wagens in de buurt
   const placesTokenRef = useRef(null);
   const skipSearchRef = useRef(""); // label van net gekozen plek: niet opnieuw zoeken
   const [locIsTest, setLocIsTest] = useState(false); // positie komt van een testlocatie
@@ -1196,7 +1218,16 @@ export default function RollyGo() {
       {view === "map" && (
         <div className="relative flex-1" style={{ height: "calc(100vh - 64px)" }}>
           <div className="absolute inset-0" style={{ zIndex: 0 }}>
-            <GoogleMapCanvas pins={filteredPins} onPinClick={openSheet} userPos={userPos} focus={mapFocus} />
+            <GoogleMapCanvas
+              pins={filteredPins}
+              onPinClick={openSheet}
+              userPos={userPos}
+              focus={mapFocus}
+              pickMode={pickMode}
+              onPickLocation={(pos) => { setPickMode(false); applyTestLocation(pos, true); }}
+              userDraggable={locIsTest}
+              onUserDrag={(pos) => applyTestLocation(pos, false)}
+            />
           </div>
 
           {/* search bar overlay */}
@@ -1309,6 +1340,17 @@ export default function RollyGo() {
               </button>
             </div>
           )}
+          {GOOGLE_MAPS_API_KEY && (
+            <button
+              className="absolute rounded-full flex items-center justify-center shadow-sm"
+              style={{ bottom: 86, right: 64, width: 44, height: 44, background: pickMode ? C.ink : C.card, border: `1px solid ${C.line}`, zIndex: 10 }}
+              aria-label="Kies mijn locatie op de kaart"
+              aria-pressed={pickMode}
+              onClick={() => { setPickMode((m) => !m); setNearbyOpen(false); }}
+            >
+              <MapPin size={18} style={{ color: pickMode ? C.paper : C.ink }} />
+            </button>
+          )}
           <button
             className="absolute rounded-full flex items-center justify-center shadow-sm"
             style={{ bottom: 34, right: 64, width: 44, height: 44, background: C.card, border: `1px solid ${C.line}`, zIndex: 10 }}
@@ -1322,23 +1364,48 @@ export default function RollyGo() {
             )}
           </button>
 
-          {/* wagens in de buurt: kort overzicht met navigatie naar de dichtstbijzijnde */}
-          {userPos && !selectedPin && !locMsg && (
+          {/* wagens in de buurt: opent via de teller linksonder */}
+          {nearbyOpen && !selectedPin && !locMsg && !pickMode && (
             <div
               className="absolute left-4 right-4 sm:left-8 sm:right-auto sm:w-96 rounded-2xl p-3.5 shadow-sm"
-              style={{ bottom: 118, background: C.card, border: `1px solid ${C.line}`, zIndex: 11 }}
+              style={{ bottom: 76, background: C.card, border: `1px solid ${C.line}`, zIndex: 11 }}
               role="status"
             >
-              {nearestInfo ? (
+              <button
+                onClick={() => setNearbyOpen(false)}
+                aria-label="Sluiten"
+                className="absolute right-3 top-3 flex items-center justify-center rounded-full"
+                style={{ width: 24, height: 24, background: C.paperDeep }}
+              >
+                <X size={13} style={{ color: C.inkSoft }} />
+              </button>
+              {!userPos ? (
                 <>
-                  <div className="text-sm font-medium">
+                  <div className="text-sm font-medium pr-7">Waar ben je?</div>
+                  <div className="text-xs mt-0.5 mb-3" style={{ color: C.inkSoft }}>
+                    Kies je locatie om de dichtstbijzijnde wagen te zien en ernaartoe te navigeren.
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={() => requestLocation(true)} className="flex-1 rounded-full py-2 text-sm font-semibold" style={{ background: C.ink, color: C.paper }}>
+                      Mijn locatie
+                    </button>
+                    {GOOGLE_MAPS_API_KEY && (
+                      <button onClick={() => { setPickMode(true); setNearbyOpen(false); }} className="flex-1 rounded-full py-2 text-sm font-semibold" style={{ border: `1px solid ${C.ink}`, color: C.ink }}>
+                        Kies op kaart
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : nearestInfo ? (
+                <>
+                  <div className="text-sm font-medium pr-7">
                     {nearestInfo.d <= NEARBY_RADIUS
                       ? `${nearbyCount} ${nearbyCount === 1 ? "wagen" : "wagens"} in de buurt`
                       : `Geen wagens binnen ${formatDistanceM(NEARBY_RADIUS)}`}
                   </div>
                   <div className="text-xs mt-0.5 mb-3" style={{ color: C.inkSoft }}>
                     Dichtstbijzijnde: {TYPES[nearestInfo.pin.type].name} · {formatDistanceM(nearestInfo.d)}
-                    {locIsTest ? " (vanaf testlocatie)" : ""}
+                    {locIsTest ? " (vanaf gekozen locatie)" : ""}
                   </div>
                   <div className="flex gap-2">
                     <a
@@ -1360,19 +1427,34 @@ export default function RollyGo() {
                   </div>
                 </>
               ) : (
-                <div className="text-sm" style={{ color: C.inkSoft }}>Geen beschikbare wagens voor deze leeftijd.</div>
+                <div className="text-sm pr-7" style={{ color: C.inkSoft }}>Geen beschikbare wagens voor deze leeftijd.</div>
               )}
             </div>
           )}
 
-          {/* legend chip */}
-          <div
+          {/* melding tijdens "kies op kaart" */}
+          {pickMode && (
+            <div
+              className="absolute left-4 right-4 sm:left-8 sm:right-auto sm:w-96 rounded-2xl px-4 py-3 shadow-sm flex items-center justify-between gap-3"
+              style={{ bottom: 76, background: C.ink, color: C.paper, zIndex: 12 }}
+              role="status"
+            >
+              <span className="text-sm">Tik op de kaart om je locatie te zetten.</span>
+              <button onClick={() => setPickMode(false)} className="text-sm font-semibold underline whitespace-nowrap">Annuleren</button>
+            </div>
+          )}
+
+          {/* aantal beschikbare wagens — tik voor de dichtstbijzijnde wagen en navigatie */}
+          <button
+            onClick={() => setNearbyOpen((o) => !o)}
+            aria-expanded={nearbyOpen}
             className="absolute left-4 sm:left-8 bottom-6 flex items-center gap-2 rounded-full px-3.5 py-2 text-xs"
             style={{ background: C.card, border: `1px solid ${C.line}`, ...mono, color: C.inkSoft, zIndex: 10 }}
           >
             <span style={{ width: 8, height: 8, borderRadius: 999, background: C.ink, border: `2px solid ${C.amber}` }} />
             {filteredPins.filter((p) => !p.busy).length} beschikbaar in de buurt
-          </div>
+            <ChevronRight size={13} style={{ transform: nearbyOpen ? "rotate(90deg)" : "rotate(-90deg)" }} />
+          </button>
 
           {/* bottom sheet */}
           {selectedPin && (
