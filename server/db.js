@@ -43,5 +43,9 @@ export function openDb(file = ":memory:") {
     CREATE INDEX IF NOT EXISTS trips_user ON trips(user_id, created_at);
     CREATE INDEX IF NOT EXISTS reports_user ON reports(user_id, created_at);
   `);
+  // Oudere databases hadden nog geen gegevens van de melder bij een melding.
+  const cols = db.prepare("PRAGMA table_info(reports)").all().map((c) => c.name);
+  if (!cols.includes("reporter_email")) db.exec("ALTER TABLE reports ADD COLUMN reporter_email TEXT");
+  if (!cols.includes("reporter_name")) db.exec("ALTER TABLE reports ADD COLUMN reporter_name TEXT");
   return db;
 }

@@ -56,6 +56,7 @@ Optional: set `GOOGLE_MAPS_API_KEY` in `src/RollyGo.jsx` to use Google Maps inst
 - **Tarief vooraf**: bij elke wagen staan voorbeeldkosten (10, 30 en 60 minuten) voordat je ontgrendelt.
 - **Reserveren**: een ingelogde gebruiker met geverifieerde bank kan een wagen 10 minuten gratis vasthouden (`src/lib/pricing.js`, `RESERVE_SECONDS`).
 - **Foto bij inleveren**: een rit kan pas worden beëindigd met een foto van de geparkeerde wagen; de foto staat op het bonnetje.
+- **Meldingen horen bij een account**: je moet ingelogd zijn om te melden; naam en e-mailadres van je account gaan mee. Met de backend komen die gegevens van het account op de server, niet uit het verzoek.
 - **Hulp en meldingen**: via "Hulp nodig?" meld je schade, vervuiling of een slot dat niet werkt. Meldingen staan onder "Mijn ritten". Dit is nog een prototype: er is geen backend, dus er wordt niets verstuurd.
 - **Installeerbaar (PWA)**: `public/manifest.webmanifest`, iconen en `public/sw.js`. De service worker wordt alleen in de productiebuild geregistreerd.
 

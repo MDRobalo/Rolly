@@ -12,8 +12,33 @@ test.describe("kaart", () => {
     await openApp(page);
     const chip = page.getByRole("button", { name: /beschikbaar in de buurt/ });
     const before = await chip.innerText();
+    await page.getByTestId("age-filter-button").click();
     await page.getByRole("button", { name: /6–10 jaar/ }).click();
     await expect(chip).not.toHaveText(before);
+    await expect(page.getByTestId("age-filter-active")).toBeVisible();
+  });
+
+  test("filterknop staat links naast het zoekveld en klapt open en dicht", async ({ page }) => {
+    await openApp(page);
+    const filter = await page.getByTestId("age-filter-button").boundingBox();
+    const search = await page.getByLabel("Zoek een adres of plaats").boundingBox();
+    expect(filter.x + filter.width).toBeLessThanOrEqual(search.x); // links van het zoekveld
+    expect(Math.abs(filter.y + filter.height / 2 - (search.y + search.height / 2))).toBeLessThan(8); // op dezelfde regel
+    await expect(page.getByRole("button", { name: /Alle leeftijden/ })).toHaveCount(0);
+    await page.getByTestId("age-filter-button").click();
+    await expect(page.getByRole("button", { name: /Alle leeftijden/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: /Alle leeftijden/ })).toHaveCount(0);
+  });
+
+  test("het filter blijft bruikbaar op een smal scherm", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await openApp(page);
+    await page.getByTestId("age-filter-button").click();
+    const group = page.getByRole("group", { name: "Leeftijd van het kind" });
+    for (const name of [/Alle leeftijden/, /0–4 jaar/, /4–6 jaar/, /6–10 jaar/]) {
+      await expect(group.getByRole("button", { name })).toBeInViewport();
+    }
   });
 
   test("een pin openen toont adresblok en navigatielink", async ({ page }) => {
@@ -183,6 +208,32 @@ test.describe("hulp en meldingen", () => {
     await openMenu(page);
     await page.locator("button:visible", { hasText: "Mijn ritten" }).first().click();
     await expect(page.getByTestId("reports-list")).toContainText(ref);
+  });
+
+  test("de melding toont en bewaart het account van de melder", async ({ page }) => {
+    await openApp(page);
+    await loginAndGoToMap(page);
+    await (await firstFreePin(page)).click();
+    await page.getByRole("button", { name: /Hulp nodig of iets melden/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByTestId("report-reporter")).toContainText("eva.devries@voorbeeld.nl");
+    await expect(dialog.getByTestId("report-reporter")).toContainText("Eva de Vries");
+    await dialog.getByText("Schade", { exact: true }).click();
+    await dialog.getByRole("button", { name: "Melding versturen" }).click();
+    await expect(dialog.getByTestId("report-reporter-done")).toContainText("eva.devries@voorbeeld.nl");
+  });
+
+  test("zonder account kun je geen melding doen: eerst inloggen", async ({ page }) => {
+    await openApp(page);
+    await (await firstFreePin(page)).click();
+    await page.getByRole("button", { name: /Hulp nodig of iets melden/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByTestId("help-login-required")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Melding versturen" })).toHaveCount(0);
+    await expect(dialog.getByText("Het slot gaat niet open")).toBeVisible(); // tips blijven zichtbaar
+    await dialog.getByTestId("help-login").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Demo: bekijk de app/ })).toBeVisible();
   });
 
   test("Escape sluit het hulpvenster", async ({ page }) => {

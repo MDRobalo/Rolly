@@ -9,7 +9,6 @@ import { C, GLOBAL_STYLE, body } from "./lib/theme.js";
 import { isValidEmail, isValidPassword, isValidPhone, isValidPostcode } from "./lib/validation.js";
 import { Header } from "./views/Header.jsx";
 import { MapSearchBar } from "./components/map/MapSearchBar.jsx";
-import { AgeFilter } from "./components/map/AgeFilter.jsx";
 import { MapControls } from "./components/map/MapControls.jsx";
 import { NearbyCard } from "./components/map/NearbyCard.jsx";
 import { PickToast } from "./components/map/PickToast.jsx";
@@ -298,7 +297,7 @@ export default function RollyGo() {
       return r;
     }
     const res = await backendSaveReport({ category: r.category, message: r.text, context: r.context, photo: r.photo || undefined });
-    const saved = res.ok ? { ...r, id: res.id, photo: null } : r;
+    const saved = res.ok ? { ...r, id: res.id, reporter: res.reporter || r.reporter, photo: null } : r;
     if (!res.ok) setSyncMsg("Je melding is alleen lokaal bewaard: " + (res.error || "onbekende fout"));
     setReports((list) => [saved, ...list]);
     return saved;
@@ -434,7 +433,7 @@ export default function RollyGo() {
     if (rep.ok) {
       setReports((local) => {
         const known = new Set(local.map((x) => x.id));
-        return [...local, ...rep.reports.filter((x) => !known.has(x.id)).map((x) => ({ id: x.id, category: x.category, context: x.context, text: x.message, at: x.created_at }))];
+        return [...local, ...rep.reports.filter((x) => !known.has(x.id)).map((x) => ({ id: x.id, category: x.category, context: x.context, text: x.message, reporter: { name: x.reporter_name || "", email: x.reporter_email || "" }, at: x.created_at }))];
       });
     }
   }
@@ -605,10 +604,7 @@ export default function RollyGo() {
           </div>
 
           {/* search bar overlay */}
-          <MapSearchBar userPos={userPos} mapFocus={mapFocus} searchQuery={searchQuery} setSearchQuery={setSearchQuery} searchResults={searchResults} searchState={searchState} searchOpen={searchOpen} setSearchOpen={setSearchOpen} locIsTest={locIsTest} applyTestLocation={applyTestLocation} pickPlace={pickPlace} clearSearch={clearSearch} />
-
-          {/* age filter — vertical column on the left, out of the way of the pins */}
-          <AgeFilter ageFilter={ageFilter} setAgeFilter={setAgeFilter} />
+          <MapSearchBar ageFilter={ageFilter} setAgeFilter={setAgeFilter} userPos={userPos} mapFocus={mapFocus} searchQuery={searchQuery} setSearchQuery={setSearchQuery} searchResults={searchResults} searchState={searchState} searchOpen={searchOpen} setSearchOpen={setSearchOpen} locIsTest={locIsTest} applyTestLocation={applyTestLocation} pickPlace={pickPlace} clearSearch={clearSearch} />
 
           {/* locate-me button — links naast de zoomknoppen (rechtsonder) */}
           <MapControls userPos={userPos} locStatus={locStatus} pickMode={pickMode} setPickMode={setPickMode} setNearbyOpen={setNearbyOpen} locMsg={locMsg} requestLocation={requestLocation} applyTestLocation={applyTestLocation} />
@@ -683,6 +679,9 @@ export default function RollyGo() {
       )}
       {helpOpen && (
         <HelpDialog
+          reporter={isLoggedIn && account ? { name: `${account.firstName || ""} ${account.lastName || ""}`.trim(), email: account.email } : null}
+          synced={synced}
+          onLogin={() => { setHelpOpen(false); openLogin(); }}
           context={
             selectedPin
               ? `${TYPES[selectedPin.type].name}${pinAddresses[selectedPin.id] ? ", " + pinAddresses[selectedPin.id] : ""}`

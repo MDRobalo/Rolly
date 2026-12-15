@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Camera, Check, LifeBuoy } from "lucide-react";
+import { Camera, Check, LifeBuoy, UserRound, LogIn } from "lucide-react";
 import { Modal } from "./Modal.jsx";
 import { C, mono } from "../lib/theme.js";
 import { shrinkImage } from "../lib/image.js";
@@ -11,7 +11,8 @@ const TIPS = [
   ["De wagen is kapot of vies", "Doe hieronder een melding, het liefst met een foto."],
 ];
 
-export function HelpDialog({ context, onClose, onSubmit }) {
+// reporter: { name, email } van het ingelogde account, of null. Een melding wordt altijd aan een account gekoppeld.
+export function HelpDialog({ context, reporter, synced = false, onLogin, onClose, onSubmit }) {
   const [category, setCategory] = useState("");
   const [text, setText] = useState("");
   const [photo, setPhoto] = useState(null); // { name, dataUrl }
@@ -31,8 +32,9 @@ export function HelpDialog({ context, onClose, onSubmit }) {
 
   async function submit() {
     setTouched(true);
-    if (!valid) return;
+    if (!valid || !reporter) return;
     const report = {
+      reporter: { name: reporter.name || "", email: reporter.email },
       id: "MEL-" + Math.random().toString(36).slice(2, 6).toUpperCase(),
       category,
       text: text.trim(),
@@ -56,7 +58,14 @@ export function HelpDialog({ context, onClose, onSubmit }) {
           <div className="inline-block rounded-full px-5 py-2 mb-4" style={{ ...mono, background: C.paperDeep, border: `1px dashed ${C.line}` }} data-testid="report-ref">
             {done.id}
           </div>
-          <p className="text-xs mb-5" style={{ color: C.inkSoft }}>Prototype: de melding wordt alleen op dit apparaat bewaard.</p>
+          {done.reporter && (
+            <p className="text-sm mb-3" style={{ color: C.inkSoft }} data-testid="report-reporter-done">
+              Gekoppeld aan je account ({done.reporter.email}). Als we vragen hebben, nemen we contact met je op via dit adres.
+            </p>
+          )}
+          <p className="text-xs mb-5" style={{ color: C.inkSoft }}>
+            {synced ? "Je melding is op de server opgeslagen." : "Demo-modus: de melding wordt alleen op dit apparaat bewaard."}
+          </p>
           <button onClick={onClose} className="w-full rounded-full py-3 text-sm font-semibold" style={{ background: C.ink, color: C.paper }}>Sluiten</button>
         </div>
       </Modal>
@@ -80,6 +89,30 @@ export function HelpDialog({ context, onClose, onSubmit }) {
       </div>
 
       <div style={{ ...mono, fontSize: 12, color: C.moss }} className="uppercase tracking-wide mb-2">Melding doen</div>
+
+      {!reporter ? (
+        <div className="rounded-xl p-4 text-sm text-center" style={{ background: C.paperDeep }} data-testid="help-login-required">
+          <p className="mb-3" style={{ color: C.inkSoft }}>
+            Log in om een melding te doen. We koppelen je melding aan je account, zodat we je kunnen bereiken.
+          </p>
+          <button
+            onClick={onLogin}
+            data-testid="help-login"
+            className="inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold"
+            style={{ background: C.ink, color: C.paper }}
+          >
+            <LogIn size={15} /> Inloggen
+          </button>
+        </div>
+      ) : (
+      <>
+      <div className="flex items-start gap-2 rounded-xl px-3.5 py-2.5 mb-3 text-sm" style={{ background: C.paperDeep }} data-testid="report-reporter">
+        <UserRound size={16} className="mt-0.5 shrink-0" style={{ color: C.moss }} />
+        <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+          Je melding wordt gekoppeld aan je account:{" "}
+          <strong>{reporter.name ? `${reporter.name} · ` : ""}{reporter.email}</strong>
+        </span>
+      </div>
       {context && <p className="text-xs mb-3" style={{ color: C.inkSoft }}>Over: {context}</p>}
 
       <fieldset className="mb-3">
@@ -128,6 +161,8 @@ export function HelpDialog({ context, onClose, onSubmit }) {
       <button onClick={submit} className="w-full rounded-full py-3 text-sm font-semibold" style={{ background: C.ink, color: C.paper }}>
         Melding versturen
       </button>
+      </>
+      )}
     </Modal>
   );
 }

@@ -1,11 +1,16 @@
 import { X, MapPin, Navigation, Loader2, Search } from "lucide-react";
 import { C } from "../../lib/theme.js";
+import { AgeFilter } from "./AgeFilter.jsx";
 
-export function MapSearchBar({ userPos, mapFocus, searchQuery, setSearchQuery, searchResults, searchState, searchOpen, setSearchOpen, locIsTest, applyTestLocation, pickPlace, clearSearch }) {
+export function MapSearchBar({ ageFilter, setAgeFilter, userPos, mapFocus, searchQuery, setSearchQuery, searchResults, searchState, searchOpen, setSearchOpen, locIsTest, applyTestLocation, pickPlace, clearSearch }) {
   return (
     <>
       <div className="absolute top-4 left-4 right-4 sm:left-8 sm:right-auto sm:w-96 pointer-events-none" style={{ zIndex: 10 }}>
-        <div className="flex items-center gap-2 rounded-full px-4 py-3 shadow-sm pointer-events-auto" style={{ background: C.card, border: `1px solid ${C.line}` }}>
+        <div className="flex items-start gap-2">
+        {/* filter links naast het zoekveld */}
+        <AgeFilter ageFilter={ageFilter} setAgeFilter={setAgeFilter} onOpen={() => setSearchOpen(false)} />
+        <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 rounded-full px-4 shadow-sm pointer-events-auto" style={{ background: C.card, border: `1px solid ${C.line}`, height: 46 }}>
           <Search size={16} style={{ color: C.moss }} />
           <input
             type="text"
@@ -58,6 +63,8 @@ export function MapSearchBar({ userPos, mapFocus, searchQuery, setSearchQuery, s
             )}
           </div>
         )}
+        </div>
+        </div>
       </div>
     </>
   );

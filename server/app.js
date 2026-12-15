@@ -160,7 +160,7 @@ export function createApp({ db, verifyGoogle, allowedOrigins = [], rateLimit = 1
     "GET /api/reports": async (req) => {
       const u = authUser(req);
       const rows = db
-        .prepare("SELECT id, category, context, message, created_at FROM reports WHERE user_id = ? ORDER BY created_at DESC LIMIT 200")
+        .prepare("SELECT id, category, context, message, reporter_name, reporter_email, created_at FROM reports WHERE user_id = ? ORDER BY created_at DESC LIMIT 200")
         .all(u.id);
       return { reports: rows };
     },
@@ -175,10 +175,12 @@ export function createApp({ db, verifyGoogle, allowedOrigins = [], rateLimit = 1
       const context = typeof b.context === "string" ? b.context.slice(0, 200) : null;
       const photo = parsePhoto(b.photo);
       const id = "MEL-" + randomBytes(3).toString("hex").slice(0, 4).toUpperCase();
-      db.prepare("INSERT INTO reports (id, user_id, category, context, message, photo, photo_mime, created_at) VALUES (?,?,?,?,?,?,?,?)").run(
-        id, u.id, b.category, context, message, photo ? photo.buf : null, photo ? photo.mime : null, new Date().toISOString()
-      );
-      return { status: 201, body: { id } };
+      // Gegevens van de melder komen van het account op de server, niet uit het verzoek, zodat ze niet te vervalsen zijn.
+      db.prepare(
+        `INSERT INTO reports (id, user_id, category, context, message, photo, photo_mime, reporter_name, reporter_email, created_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`
+      ).run(id, u.id, b.category, context, message, photo ? photo.buf : null, photo ? photo.mime : null, u.name || "", u.email, new Date().toISOString());
+      return { status: 201, body: { id, reporter: { name: u.name || "", email: u.email } } };
     },
   };
 

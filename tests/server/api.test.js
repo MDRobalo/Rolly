@@ -136,6 +136,18 @@ describe("meldingen", () => {
     expect(list.json.reports[0].message).toBe("Wiel zit los");
     expect((await call("GET", `/api/reports/${r.json.id}/photo`, { token: t })).status).toBe(200);
   });
+  it("koppelt de melding aan het account van de melder, ook als het verzoek andere gegevens opgeeft", async () => {
+    const t = await login("good-a" + "9".repeat(20));
+    const r = await call("POST", "/api/reports", { token: t, body: { category: "Schade", message: "Kapot", reporterEmail: "nep@example.nl", reporter_email: "nep@example.nl" } });
+    expect(r.json.reporter).toEqual({ name: "Anna", email: "a@example.nl" });
+    const list = await call("GET", "/api/reports", { token: t });
+    const mine = list.json.reports.find((x) => x.id === r.json.id);
+    expect(mine.reporter_email).toBe("a@example.nl");
+    expect(mine.reporter_name).toBe("Anna");
+  });
+  it("meldingen zonder inloggen worden geweigerd", async () => {
+    expect((await call("POST", "/api/reports", { body: { category: "Schade", message: "Kapot" } })).status).toBe(401);
+  });
   it("werkt zonder foto, maar valideert categorie en toelichting", async () => {
     const t = await login("good-a" + "8".repeat(20));
     expect((await call("POST", "/api/reports", { token: t, body: { category: "Anders", message: "Kort bericht" } })).status).toBe(201);
