@@ -86,3 +86,16 @@ Koppelen aan de app: zet `VITE_API_URL` (bijvoorbeeld `http://localhost:8787` of
 Hosten: de `Dockerfile` werkt op elke container-host (Fly.io, Render, Railway of een eigen server). Koppel een blijvende schijf aan `/data`, anders verdwijnt de database bij een herstart. GitHub Pages kan alleen statische bestanden dienen, dus de server moet ergens anders draaien.
 
 Wat de server **niet** doet: echte betalingen en incasso, wachtwoord-accounts (de wachtwoordvelden in de app blijven demo), en een beheerscherm voor meldingen. Meldingen staan nu in de database en moeten door iemand uitgelezen worden.
+
+
+## Live zetten in drie stappen
+
+1. **Server hosten.** Kies één van de twee:
+   - Fly.io: `fly launch --no-deploy --copy-config`, daarna `fly volumes create rolly_data --size 1 --region ams` en `fly deploy` (zie `fly.toml`).
+   - Render: New → Blueprint → deze repo (zie `render.yaml`; een blijvende schijf vraagt een betaald plan).
+   Controleer daarna `https://<jouw-server>/api/health`: dat moet `{"ok":true}` geven.
+2. **App koppelen.** GitHub → Settings → Secrets and variables → Actions → Variables → nieuwe variabele `VITE_API_URL` met de server-URL (zonder `/` aan het eind). Draai daarna de workflow "Deploy to GitHub Pages" opnieuw.
+3. **Google Cloud.**
+   - OAuth-client: voeg `https://mdrobalo.github.io` toe als geautoriseerde JavaScript-bron, en jezelf als testgebruiker zolang de app op "Testing" staat.
+   - Maps-sleutel: beperk op HTTP-verwijzer (`https://mdrobalo.github.io/*`) en op de API's Maps JavaScript API en Places.
+   - Kosten: stel een budgetmelding in (Billing → Budgets & alerts) en een dagquota voor Places.

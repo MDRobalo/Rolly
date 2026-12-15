@@ -1,0 +1,19 @@
+# Rolly API op Render (Blueprint). Render: New > Blueprint > kies deze repo. Een schijf vraagt een betaald plan.
+services:
+  - type: web
+    name: rolly-api
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    healthCheckPath: /api/health
+    disk:
+      name: rolly-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: GOOGLE_CLIENT_ID
+        value: 534195247691-kf23ps9vh11f4f00qlod3prrcnkp1fnq.apps.googleusercontent.com
+      - key: ALLOWED_ORIGINS
+        value: https://mdrobalo.github.io
+      - key: DB_FILE
+        value: /data/rolly.db

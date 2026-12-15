@@ -1,0 +1,31 @@
+# Rolly API op Fly.io. Eenmalig: `fly launch --no-deploy --copy-config`, `fly volumes create rolly_data --size 1 --region ams`,
+# `fly deploy`. Daarna: `fly status` toont de URL (https://<app>.fly.dev).
+app = "rolly-api"            # pas aan als de naam al bestaat
+primary_region = "ams"       # Amsterdam
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8787"
+  DB_FILE = "/data/rolly.db"
+  GOOGLE_CLIENT_ID = "534195247691-kf23ps9vh11f4f00qlod3prrcnkp1fnq.apps.googleusercontent.com" # een Client ID is niet geheim
+  ALLOWED_ORIGINS = "https://mdrobalo.github.io"
+
+[mounts]
+  source = "rolly_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/api/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"

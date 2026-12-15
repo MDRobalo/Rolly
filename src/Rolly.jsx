@@ -164,7 +164,9 @@ function StepTrack({ current, steps }) {
    Main app
 --------------------------------------------------------------- */
 export default function Rolly() {
-  const [view, setView] = useState("home"); // home | booking | confirmation | reservations | register
+  const [view, setView] = useState("home"); // home | reserve | booking | confirmation | reservations | register
+  const [bookingFrom, setBookingFrom] = useState("home"); // waar "terug" heen gaat
+  const [pickAge, setPickAge] = useState(""); // leeftijd van het kind op de pagina Reserveren
   const [navOpen, setNavOpen] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [step, setStep] = useState(1);
@@ -231,7 +233,8 @@ export default function Rolly() {
     setForm((f) => ({ ...f, [field]: value }));
   }
 
-  function startBooking(id) {
+  function startBooking(id, from = "home") {
+    setBookingFrom(from);
     setSelectedId(id);
     setStep(1);
     setSelectedBank(null);
@@ -239,7 +242,7 @@ export default function Rolly() {
     setForm({
       start: "",
       end: "",
-      childAge: "",
+      childAge: from === "reserve" ? pickAge : "",
       childCount: 1,
       name: account ? `${account.firstName} ${account.lastName}` : "",
       email: account ? account.email : "",
@@ -254,6 +257,12 @@ export default function Rolly() {
   function goHome() {
     setView("home");
     setSelectedId(null);
+  }
+
+  function goReserve() {
+    setView("reserve");
+    setSelectedId(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   const stepValid = {
@@ -344,7 +353,16 @@ export default function Rolly() {
           </button>
 
           <nav className="hidden sm:flex items-center gap-7 text-sm" style={{ ...body, fontWeight: 500 }}>
-            <button onClick={goHome} className="hover:opacity-70 transition-opacity">Aanbod</button>
+            <button onClick={goHome} className="hover:opacity-70 transition-opacity" aria-current={view === "home" ? "page" : undefined}>Aanbod</button>
+            <button
+              onClick={goReserve}
+              data-testid="nav-reserve"
+              className="hover:opacity-70 transition-opacity"
+              aria-current={view === "reserve" || view === "booking" ? "page" : undefined}
+              style={view === "reserve" || view === "booking" ? { textDecoration: "underline", textUnderlineOffset: 6, textDecorationColor: C.amber, textDecorationThickness: 2 } : undefined}
+            >
+              Reserveren
+            </button>
             <a href="#hoe" onClick={() => setView("home")} className="hover:opacity-70 transition-opacity">Zo werkt het</a>
             <button onClick={() => setView("register")} className="hover:opacity-70 transition-opacity flex items-center gap-1.5">
               {account ? "Mijn account" : "Account aanmaken"}
@@ -374,6 +392,7 @@ export default function Rolly() {
         {navOpen && (
           <div className="sm:hidden px-5 pb-4 flex flex-col gap-3" style={{ borderTop: `1px solid ${C.line}` }}>
             <button onClick={() => { goHome(); setNavOpen(false); }} className="text-left py-1">Aanbod</button>
+            <button onClick={() => { goReserve(); setNavOpen(false); }} className="text-left py-1" data-testid="nav-reserve-mobile">Reserveren</button>
             <button onClick={() => { setView("register"); setNavOpen(false); }} className="text-left py-1">
               {account ? "Mijn account" : "Account aanmaken"}
             </button>
@@ -515,11 +534,99 @@ export default function Rolly() {
         </>
       )}
 
+      {/* ---------------- RESERVEREN (aparte pagina) ---------------- */}
+      {view === "reserve" && (
+        <section className="max-w-5xl mx-auto px-5 sm:px-8 py-10" data-testid="reserve-page">
+          <Eyebrow>Reserveren</Eyebrow>
+          <h1 style={{ ...display, fontWeight: 600 }} className="text-3xl sm:text-4xl mb-3">Reserveer een kinderwagen</h1>
+          <p className="max-w-xl mb-8" style={{ color: C.inkSoft }}>
+            Kies een wagen, daarna je periode en of je 'm ophaalt of laat bezorgen. Reserveren kan kosteloos gewijzigd worden tot 48 uur van tevoren.
+          </p>
+
+          <div className="mb-8 max-w-sm">
+            <label className="block text-sm">
+              <span className="block mb-1.5 font-medium">Hoe oud is je kind? (optioneel)</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={10}
+                value={pickAge}
+                onChange={(e) => setPickAge(e.target.value)}
+                placeholder="Bijvoorbeeld 3"
+                aria-label="Leeftijd van je kind"
+                className="w-full rounded-lg px-3 py-2.5 text-sm"
+                style={{ border: `1px solid ${C.line}`, background: C.card, ...body }}
+              />
+            </label>
+            <p className="text-xs mt-1.5" style={{ color: C.inkSoft }}>We laten zien welke wagens bij die leeftijd passen.</p>
+          </div>
+
+          <div className="space-y-3" role="list">
+            {STROLLERS.map((s) => {
+              const hasAge = pickAge !== "" && Number(pickAge) >= 0;
+              const fits = hasAge && isAgeSuitable(s, pickAge);
+              const noFit = hasAge && !fits;
+              return (
+                <div
+                  key={s.id}
+                  role="listitem"
+                  data-testid={`reserve-option-${s.id}`}
+                  data-fits={hasAge ? String(fits) : undefined}
+                  className="rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center gap-4"
+                  style={{ background: C.card, border: `1px solid ${fits ? C.moss : C.line}`, opacity: noFit ? 0.55 : 1 }}
+                >
+                  <div className="flex-1 min-w-0">
+                    <div style={{ ...mono, fontSize: 12, color: C.moss }} className="uppercase tracking-wide mb-1">{s.tag}</div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 style={{ ...display, fontWeight: 600 }} className="text-xl">{s.name}</h3>
+                      {fits && (
+                        <span className="rounded-full px-2.5 py-0.5 text-xs font-medium flex items-center gap-1" style={{ background: C.paperDeep, color: C.moss }}>
+                          <Check size={12} /> Past bij {pickAge} jaar
+                        </span>
+                      )}
+                      {noFit && <span className="text-xs" style={{ color: C.inkSoft }}>Niet geschikt voor {pickAge} jaar</span>}
+                    </div>
+                    <div className="flex items-center gap-3 text-sm mt-1" style={{ color: C.inkSoft }}>
+                      <span className="flex items-center gap-1"><Baby size={14} /> {s.age}</span>
+                      <span className="flex items-center gap-1"><Users size={14} /> {s.seats} {s.seats === 1 ? "kind" : "kinderen"}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between sm:justify-end gap-5">
+                    <div>
+                      <span style={{ ...mono, fontSize: 20, fontWeight: 600 }}>€{s.price}</span>
+                      <span className="text-sm" style={{ color: C.inkSoft }}> /dag</span>
+                    </div>
+                    <button
+                      onClick={() => startBooking(s.id, "reserve")}
+                      disabled={noFit}
+                      className="inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-semibold"
+                      style={{ background: C.ink, color: C.paper, opacity: noFit ? 0.4 : 1, cursor: noFit ? "not-allowed" : "pointer" }}
+                    >
+                      Kies {s.name} <ChevronRight size={15} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <p className="text-sm mt-8" style={{ color: C.inkSoft }}>
+            Wil je eerst alles over de wagens lezen?{" "}
+            <button onClick={goHome} className="underline font-medium" style={{ color: C.ink }}>Bekijk het aanbod</button>
+          </p>
+        </section>
+      )}
+
       {/* ---------------- BOOKING ---------------- */}
       {view === "booking" && stroller && (
         <section className="max-w-5xl mx-auto px-5 sm:px-8 py-10">
-          <button onClick={goHome} className="flex items-center gap-1.5 text-sm mb-8" style={{ color: C.inkSoft }}>
-            <ArrowLeft size={15} /> Terug naar aanbod
+          <button
+            onClick={bookingFrom === "reserve" ? goReserve : goHome}
+            className="flex items-center gap-1.5 text-sm mb-8"
+            style={{ color: C.inkSoft }}
+          >
+            <ArrowLeft size={15} /> {bookingFrom === "reserve" ? "Terug naar wagen kiezen" : "Terug naar aanbod"}
           </button>
 
           <div className="grid md:grid-cols-[280px_1fr] gap-10">
