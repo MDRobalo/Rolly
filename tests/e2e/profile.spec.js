@@ -83,6 +83,33 @@ test.describe("handleiding", () => {
   });
 });
 
+test.describe("handleiding voor iedereen", () => {
+  test("staat in het menu voor bezoekers zonder account", async ({ page }) => {
+    await openApp(page);
+    await openMenu(page);
+    await page.getByTestId("nav-guide-mobile").click();
+    await expect(page.getByTestId("guide-page")).toBeVisible();
+    await expect(page.getByTestId("guide-step")).toHaveCount(7);
+    await page.getByRole("button", { name: /Terug naar de kaart/ }).click(); // uitgelogd: terug naar de kaart
+    await expect(page.getByTestId("pin").first()).toBeVisible();
+  });
+
+  test("staat in het bureaubladmenu", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openApp(page);
+    await page.getByTestId("nav-guide").click();
+    await expect(page.getByTestId("guide-page")).toBeVisible();
+  });
+
+  test("is bereikbaar vanaf de pagina Over Rolly", async ({ page }) => {
+    await openApp(page);
+    await openMenu(page);
+    await page.locator("button:visible", { hasText: "Over Rolly" }).first().click();
+    await page.getByTestId("about-guide").click();
+    await expect(page.getByTestId("guide-page")).toBeVisible();
+  });
+});
+
 test.describe("instellingen en account verwijderen", () => {
   async function toSettings(page) {
     await toProfile(page);

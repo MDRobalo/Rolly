@@ -2,7 +2,7 @@ import { X, ArrowLeft, Check } from "lucide-react";
 import { Eyebrow } from "../components/ui.jsx";
 import { C, display } from "../lib/theme.js";
 
-export function AboutView({ goMap }) {
+export function AboutView({ goMap, setView }) {
   return (
     <>
     <section className="max-w-3xl mx-auto px-5 sm:px-8 py-14 w-full">
@@ -70,7 +70,7 @@ export function AboutView({ goMap }) {
             </div>
             <ul className="space-y-2 text-sm" style={{ color: C.inkSoft }}>
               <li>Geen langdurige verhuur voor weken of maanden</li>
-              <li>Geen vaste, gereserveerde wagen die op je wacht</li>
+              <li>Geen wagen die dagen vooraf voor je klaarstaat (reserveren kan hooguit 10 minuten)</li>
               <li>Geen vervanging voor een eigen wagen bij dagelijks, intensief gebruik</li>
             </ul>
           </div>
@@ -85,6 +85,11 @@ export function AboutView({ goMap }) {
         <button onClick={goMap} className="rounded-full px-6 py-3 text-sm font-semibold" style={{ background: C.ink, color: C.paper }}>
           Bekijk de kaart
         </button>
+        <div className="mt-4">
+          <button onClick={() => setView("guide")} data-testid="about-guide" className="text-sm underline font-medium" style={{ color: C.ink }}>
+            Lees hoe de app werkt
+          </button>
+        </div>
       </div>
     </section>
     </>

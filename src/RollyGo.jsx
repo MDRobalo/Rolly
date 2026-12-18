@@ -693,7 +693,7 @@ export default function RollyGo() {
 
       {/* ---------------- OVER ROLLY ---------------- */}
       {view === "about" && (
-        <AboutView goMap={goMap} />
+        <AboutView goMap={goMap} setView={setView} />
       )}
 
       {/* ---------------- REGISTER / ACCOUNT ---------------- */}

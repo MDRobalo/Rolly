@@ -28,6 +28,7 @@ export function Header({ setView, navOpen, setNavOpen, trips, isLoggedIn, openLo
             )}
           </button>
         )}
+        <button onClick={() => setView("guide")} data-testid="nav-guide" className="hover:opacity-70 transition-opacity">Handleiding</button>
         <button onClick={() => setView("about")} className="hover:opacity-70 transition-opacity">Over Rolly</button>
         {isLoggedIn ? (
           <button onClick={() => setView("profile")} data-testid="nav-profile" className="hover:opacity-70 transition-opacity flex items-center gap-1.5">
@@ -56,6 +57,7 @@ export function Header({ setView, navOpen, setNavOpen, trips, isLoggedIn, openLo
             Mijn ritten {trips.length > 0 ? `(${trips.length})` : ""}
           </button>
         )}
+        <button onClick={() => { setView("guide"); setNavOpen(false); }} data-testid="nav-guide-mobile" className="text-left py-1">Handleiding</button>
         <button onClick={() => { setView("about"); setNavOpen(false); }} className="text-left py-1">Over Rolly</button>
         {isLoggedIn ? (
           <button onClick={() => { setView("profile"); setNavOpen(false); }} data-testid="nav-profile-mobile" className="text-left py-1 flex items-center gap-1.5">
