@@ -22,9 +22,26 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      # Een Client Secret (begint met GOCSPX-) mag nooit in de website terechtkomen. Is de variabele per ongeluk
+      # met een secret gevuld, dan negeren we hem en gebruiken we het standaard Client ID.
+      - name: Google Client ID controleren
+        id: gid
+        env:
+          VAR_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+        run: |
+          DEFAULT='534195247691-kf23ps9vh11f4f00qlod3prrcnkp1fnq.apps.googleusercontent.com'
+          if [[ "$VAR_ID" == GOCSPX-* ]]; then
+            echo "::warning title=Client Secret in VITE_GOOGLE_CLIENT_ID::De variabele bevat een Client Secret (GOCSPX-...), geen Client ID. Hij is genegeerd. Reset het secret in Google Cloud en zet hier het Client ID (eindigt op .apps.googleusercontent.com) of verwijder de variabele."
+            echo "id=$DEFAULT" >> "$GITHUB_OUTPUT"
+          elif [[ -n "$VAR_ID" && "$VAR_ID" != *.apps.googleusercontent.com ]]; then
+            echo "::warning title=Onverwachte waarde in VITE_GOOGLE_CLIENT_ID::De waarde eindigt niet op .apps.googleusercontent.com en is genegeerd."
+            echo "id=$DEFAULT" >> "$GITHUB_OUTPUT"
+          else
+            echo "id=${VAR_ID:-$DEFAULT}" >> "$GITHUB_OUTPUT"
+          fi
       - run: npm run build
         env:
-          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID || '534195247691-kf23ps9vh11f4f00qlod3prrcnkp1fnq.apps.googleusercontent.com' }}
+          VITE_GOOGLE_CLIENT_ID: ${{ steps.gid.outputs.id }}
           VITE_GOOGLE_MAPS_API_KEY: ${{ vars.VITE_GOOGLE_MAPS_API_KEY }}
           VITE_API_URL: ${{ vars.VITE_API_URL }}
       - uses: actions/upload-pages-artifact@v3
