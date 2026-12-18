@@ -157,6 +157,36 @@ describe("meldingen", () => {
   });
 });
 
+describe("account verwijderen", () => {
+  it("vereist inloggen", async () => {
+    expect((await call("DELETE", "/api/me")).status).toBe(401);
+  });
+  it("verwijdert account, sessie, ritten, meldingen en foto's, en laat anderen met rust", async () => {
+    const del = await login("good-a" + "d".repeat(20));
+    const other = await login("good-b" + "d".repeat(20));
+    const trip1 = await call("POST", "/api/trips", { token: del, body: trip() });
+    const rep = await call("POST", "/api/reports", { token: del, body: { category: "Schade", message: "Kapot", photo: PNG } });
+    const otherTrip = await call("POST", "/api/trips", { token: other, body: trip() });
+    const me = await call("GET", "/api/me", { token: del });
+
+    const r = await call("DELETE", "/api/me", { token: del });
+    expect(r.status).toBe(200);
+
+    expect((await call("GET", "/api/me", { token: del })).status).toBe(401); // sessie is weg
+    // opnieuw inloggen geeft een nieuw, leeg account
+    const again = await call("POST", "/api/auth/google", { body: { credential: "good-a" + "e".repeat(20) } });
+    expect(again.json.user.id).not.toBe(me.json.user.id);
+    const t2 = again.json.token;
+    expect((await call("GET", "/api/trips", { token: t2 })).json.trips).toEqual([]);
+    expect((await call("GET", "/api/reports", { token: t2 })).json.reports).toEqual([]);
+    expect((await call("GET", `/api/trips/${trip1.json.id}/photo`, { token: t2 })).status).toBe(404);
+    expect((await call("GET", `/api/reports/${rep.json.id}/photo`, { token: t2 })).status).toBe(404);
+
+    // de andere gebruiker is niet geraakt
+    expect((await call("GET", `/api/trips/${otherTrip.json.id}/photo`, { token: other })).status).toBe(200);
+  });
+});
+
 describe("algemeen", () => {
   it("health en onbekende routes", async () => {
     expect((await call("GET", "/api/health")).json.ok).toBe(true);

@@ -127,6 +127,13 @@ export function createApp({ db, verifyGoogle, allowedOrigins = [], rateLimit = 1
 
     "GET /api/me": async (req) => ({ user: publicUser(authUser(req)) }),
 
+    // Account verwijderen: gebruiker, sessies, ritten, meldingen en foto's gaan weg (ON DELETE CASCADE).
+    "DELETE /api/me": async (req) => {
+      const u = authUser(req);
+      db.prepare("DELETE FROM users WHERE id = ?").run(u.id);
+      return { ok: true };
+    },
+
     "GET /api/trips": async (req) => {
       const u = authUser(req);
       const rows = db

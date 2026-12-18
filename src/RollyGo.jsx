@@ -18,7 +18,10 @@ import { ReservationBar } from "./components/map/ReservationBar.jsx";
 import { HelpDialog } from "./components/HelpDialog.jsx";
 import { ReturnPhotoDialog } from "./components/ReturnPhotoDialog.jsx";
 import { RESERVE_SECONDS } from "./lib/pricing.js";
-import { backendEnabled, backendLogin, backendLogout, backendTrips, backendReports, backendSaveTrip, backendSaveReport, tripFromServer } from "./lib/backend.js";
+import { ProfileView } from "./views/ProfileView.jsx";
+import { SettingsView } from "./views/SettingsView.jsx";
+import { GuideView } from "./views/GuideView.jsx";
+import { backendEnabled, backendLogin, backendLogout, backendDeleteAccount, backendTrips, backendReports, backendSaveTrip, backendSaveReport, tripFromServer } from "./lib/backend.js";
 import { RidingView } from "./views/RidingView.jsx";
 import { PaymentView } from "./views/PaymentView.jsx";
 import { ReceiptView } from "./views/ReceiptView.jsx";
@@ -510,6 +513,32 @@ export default function RollyGo() {
     setGoogleSignup(false);
     setIsLoggedIn(false);
     setLoginForm({ email: "", password: "" });
+    setReservation(null);
+    goMap(); // na uitloggen terug naar de kaart
+  }
+
+  // Account verwijderen: eerst op de server (als je daar bent ingelogd), daarna alles lokaal wissen.
+  async function deleteAccount() {
+    if (riding) return { ok: false, error: "Beëindig eerst je rit." };
+    if (synced) {
+      const r = await backendDeleteAccount();
+      if (!r.ok) return { ok: false, error: r.error || "Verwijderen op de server is niet gelukt." };
+    }
+    setAccount(null);
+    setAccountForm({ firstName: "", lastName: "", street: "", houseNumber: "", postcode: "", city: "", email: "", phone: "", password: "" });
+    setAccountTouched(false);
+    setPendingAccount(null);
+    setTrips([]);
+    setReports([]);
+    setLastTrip(null);
+    setReservation(null);
+    setSynced(false);
+    setGoogleSignup(false);
+    setIsLoggedIn(false);
+    setLoginForm({ email: "", password: "" });
+    goMap();
+    setSyncMsg("Je account en alle bijbehorende gegevens zijn verwijderd.");
+    return { ok: true };
   }
 
   // Demo-only helper: instantly signs in with a sample account so the
@@ -585,7 +614,7 @@ export default function RollyGo() {
       <style>{GLOBAL_STYLE}</style>
 
       {/* ---------------- Header ---------------- */}
-      <Header setView={setView} navOpen={navOpen} setNavOpen={setNavOpen} trips={trips} isLoggedIn={isLoggedIn} logout={logout} openLogin={openLogin} openSignup={openSignup} goMap={goMap} />
+      <Header setView={setView} navOpen={navOpen} setNavOpen={setNavOpen} trips={trips} isLoggedIn={isLoggedIn} openLogin={openLogin} openSignup={openSignup} goMap={goMap} />
 
       {/* ---------------- MAP ---------------- */}
       {view === "map" && (
@@ -652,6 +681,15 @@ export default function RollyGo() {
       {view === "trips" && (
         <TripsView synced={synced} reports={reports} trips={trips} showAllTrips={showAllTrips} setShowAllTrips={setShowAllTrips} account={account} isLoggedIn={isLoggedIn} openLogin={openLogin} openSignup={openSignup} goMap={goMap} />
       )}
+
+      {/* ---------------- PROFIEL / INSTELLINGEN / HANDLEIDING ---------------- */}
+      {view === "profile" && isLoggedIn && (
+        <ProfileView account={account} trips={trips} synced={synced} setView={setView} goMap={goMap} logout={logout} />
+      )}
+      {view === "settings" && isLoggedIn && (
+        <SettingsView account={account} synced={synced} riding={riding} setView={setView} deleteAccount={deleteAccount} />
+      )}
+      {view === "guide" && <GuideView goMap={goMap} setView={setView} isLoggedIn={isLoggedIn} />}
 
       {/* ---------------- OVER ROLLY ---------------- */}
       {view === "about" && (

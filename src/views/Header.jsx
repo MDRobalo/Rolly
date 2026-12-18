@@ -1,7 +1,7 @@
-import { Menu, X, Check, LogIn, LogOut } from "lucide-react";
+import { Menu, X, LogIn, UserRound } from "lucide-react";
 import { C, body, display, mono } from "../lib/theme.js";
 
-export function Header({ setView, navOpen, setNavOpen, trips, isLoggedIn, logout, openLogin, openSignup, goMap }) {
+export function Header({ setView, navOpen, setNavOpen, trips, isLoggedIn, openLogin, openSignup, goMap }) {
   return (
     <>
   <header className="sticky top-0 z-30" style={{ background: `${C.paper}F5`, backdropFilter: "blur(6px)", borderBottom: `1px solid ${C.line}` }}>
@@ -30,14 +30,9 @@ export function Header({ setView, navOpen, setNavOpen, trips, isLoggedIn, logout
         )}
         <button onClick={() => setView("about")} className="hover:opacity-70 transition-opacity">Over Rolly</button>
         {isLoggedIn ? (
-          <>
-            <button onClick={() => setView("register")} className="hover:opacity-70 transition-opacity flex items-center gap-1.5">
-              Mijn account <Check size={14} style={{ color: C.moss }} />
-            </button>
-            <button onClick={logout} className="hover:opacity-70 transition-opacity flex items-center gap-1.5" style={{ color: C.rust }}>
-              <LogOut size={14} /> Uitloggen
-            </button>
-          </>
+          <button onClick={() => setView("profile")} data-testid="nav-profile" className="hover:opacity-70 transition-opacity flex items-center gap-1.5">
+            <UserRound size={15} /> Profiel
+          </button>
         ) : (
           <>
             <button onClick={openLogin} className="hover:opacity-70 transition-opacity flex items-center gap-1.5">
@@ -63,14 +58,9 @@ export function Header({ setView, navOpen, setNavOpen, trips, isLoggedIn, logout
         )}
         <button onClick={() => { setView("about"); setNavOpen(false); }} className="text-left py-1">Over Rolly</button>
         {isLoggedIn ? (
-          <>
-            <button onClick={() => { setView("register"); setNavOpen(false); }} className="text-left py-1">
-              Mijn account
-            </button>
-            <button onClick={() => { logout(); setNavOpen(false); }} className="text-left py-1 flex items-center gap-1.5" style={{ color: C.rust }}>
-              <LogOut size={14} /> Uitloggen
-            </button>
-          </>
+          <button onClick={() => { setView("profile"); setNavOpen(false); }} data-testid="nav-profile-mobile" className="text-left py-1 flex items-center gap-1.5">
+            <UserRound size={15} /> Profiel
+          </button>
         ) : (
           <>
             <button onClick={() => { openLogin(); setNavOpen(false); }} className="text-left py-1 flex items-center gap-1.5">

@@ -56,6 +56,14 @@ export async function backendLogout() {
   saveToken("");
   return r;
 }
+export async function backendDeleteAccount() {
+  const r = await request("DELETE", "/api/me");
+  if (r.ok) {
+    token = "";
+    saveToken("");
+  }
+  return r;
+}
 export const backendTrips = () => request("GET", "/api/trips");
 export const backendReports = () => request("GET", "/api/reports");
 export const backendSaveTrip = (trip) => request("POST", "/api/trips", trip);

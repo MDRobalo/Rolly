@@ -58,6 +58,9 @@ Optional: set `GOOGLE_MAPS_API_KEY` in `src/RollyGo.jsx` to use Google Maps inst
 - **Foto bij inleveren**: een rit kan pas worden beëindigd met een foto van de geparkeerde wagen; de foto staat op het bonnetje.
 - **Meldingen horen bij een account**: je moet ingelogd zijn om te melden; naam en e-mailadres van je account gaan mee. Met de backend komen die gegevens van het account op de server, niet uit het verzoek.
 - **Hulp en meldingen**: via "Hulp nodig?" meld je schade, vervuiling of een slot dat niet werkt. Meldingen staan onder "Mijn ritten". Dit is nog een prototype: er is geen backend, dus er wordt niets verstuurd.
+- **Profiel** (alleen ingelogd, via het menu): menu naar Kaart, Mijn ritten, Instellingen, Handleiding en Over Rolly, plus de knop Uitloggen.
+- **Instellingen**: je gegevens bekijken of bewerken en je account verwijderen (bevestigen door VERWIJDER te typen). Met de backend verwijdert `DELETE /api/me` ook de ritten, meldingen en foto's op de server.
+- **Handleiding**: zeven stappen, de tarieven (uit dezelfde gegevens als de app) en veelgestelde vragen.
 - **Installeerbaar (PWA)**: `public/manifest.webmanifest`, iconen en `public/sw.js`. De service worker wordt alleen in de productiebuild geregistreerd.
 
 ## Nog niet gebouwd (vereist een backend of externe partijen)
